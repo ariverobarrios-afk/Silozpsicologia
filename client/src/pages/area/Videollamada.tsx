@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useRoute } from "wouter";
 import {
-  AlertTriangle, ArrowLeft, Mic, MicOff, NotebookPen, PhoneOff, RefreshCw, SwitchCamera, Video, VideoOff, Volume2, WifiOff,
+  AlertTriangle, ArrowLeft, ExternalLink, Mic, MicOff, NotebookPen, PhoneOff, RefreshCw, SwitchCamera, Video, VideoOff, Volume2, WifiOff, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/videollamada";
 import { capitalize, madridLongDay, madridTime } from "../../../../shared/madrid";
 import { AreaLayout, FullPageSpinner, NotConfigured, homeFor } from "./AreaLayout";
+import { SessionNotesForm, useSessionNotes } from "./SessionNotesEditor";
 
 // Videollamada de una cita (/videollamada/<id de la cita>), para la psicóloga
 // y para el paciente. Primero una pantalla previa (permisos y vista propia) y
@@ -43,6 +44,42 @@ const MEDIA_ERROR: Record<MediaErrorKind, { title: string; text: string }> = {
     text: "Pulsa «Reintentar». Si sigue pasando, recarga la página.",
   },
 };
+
+// Panel de notas de la psicóloga dentro de la llamada (mismo editor y mismo
+// guardado automático que la página de la sesión). Se queda montado aunque se
+// oculte, para no perder nada de lo escrito.
+const NOTES_OPEN_KEY = "siloz:videollamada-notas";
+
+function NotesPanel({ appointmentId, open, onClose }: { appointmentId: string; open: boolean; onClose: () => void }) {
+  const notes = useSessionNotes(appointmentId);
+  const name = notes.patient?.full_name || notes.patient?.email || "";
+  return (
+    <aside aria-label="Panel de notas"
+      className={cn(
+        "min-h-0 flex-1 flex-col border-t border-white/10 bg-background text-foreground lg:w-[400px] lg:flex-none lg:border-l lg:border-t-0 xl:w-[460px]",
+        open ? "flex" : "hidden"
+      )}>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+        <p className="min-w-0 truncate font-serif text-lg font-semibold">Notas{name ? ` · ${name}` : ""}</p>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
+            <a href={`/panel/sesion/${appointmentId}`} target="_blank" rel="noopener" title="Abrir la página de la sesión (highlights, tareas…) en otra pestaña">
+              <ExternalLink className="size-4" /> Sesión
+            </a>
+          </Button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Ocultar notas"><X className="size-5" /></Button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        {notes.state === "loading" && <Spinner className="size-6 text-primary" />}
+        {(notes.state === "error" || notes.state === "notfound") && (
+          <p className="text-sm text-muted-foreground">No se pudieron cargar las notas. Ábrelas desde la página de la sesión.</p>
+        )}
+        {notes.state === "ready" && <SessionNotesForm s={notes} compact />}
+      </div>
+    </aside>
+  );
+}
 
 type Phase =
   | { kind: "previa" }
@@ -108,6 +145,13 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
   const [needsTap, setNeedsTap] = useState(false);
   const [otherName, setOtherName] = useState("");
   const [forcedRelay, setForcedRelay] = useState(false);
+  const [notesOpen, setNotesOpenState] = useState(() => {
+    try { return localStorage.getItem(NOTES_OPEN_KEY) !== "0"; } catch { return true; }
+  });
+  const setNotesOpen = (open: boolean) => {
+    setNotesOpenState(open);
+    try { localStorage.setItem(NOTES_OPEN_KEY, open ? "1" : "0"); } catch { /* sin almacenamiento */ }
+  };
   const callRef = useRef<VideoCall | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   streamRef.current = localStream;
@@ -376,6 +420,7 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
 
   // ── Sala ─────────────────────────────────────────────────────────────────
   const name = otherName || (role === "psicologa" ? "el paciente" : "tu psicóloga");
+  const showNotes = role === "psicologa" && notesOpen;
   const showRemoteVideo = status === "conectado" || status === "reconectando";
   const remoteCamOff = remoteMedia?.camOff || !remoteHasVideo;
   let overlay: React.ReactNode = null;
@@ -419,7 +464,10 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
 
   return (
     <div className="fixed inset-0 z-50 flex h-[100dvh] flex-col bg-neutral-950 text-white">
-      <div className="relative flex-1 overflow-hidden">
+      {/* Con las notas abiertas: en pantallas anchas (iPad en horizontal, ordenador)
+          vídeo a la izquierda y notas a la derecha; en vertical, vídeo arriba y notas debajo. */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className={cn("relative min-h-0 overflow-hidden", showNotes ? "h-[40%] flex-none lg:h-auto lg:flex-1" : "flex-1")}>
         {/* Vídeo del otro, en grande */}
         <video ref={remoteRef} autoPlay playsInline
           className={cn("absolute inset-0 size-full object-contain", (!showRemoteVideo || remoteCamOff) && "invisible")} />
@@ -454,7 +502,8 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
 
         {/* Vídeo propio, pequeño y en espejo */}
         {status !== "finalizada" && localStream && (
-          <div className="absolute bottom-3 right-3 aspect-[3/4] w-24 overflow-hidden rounded-2xl border border-white/20 bg-neutral-800 shadow-lg sm:aspect-video sm:w-56">
+          <div className={cn("absolute bottom-3 right-3 aspect-[3/4] w-24 overflow-hidden rounded-2xl border border-white/20 bg-neutral-800 shadow-lg sm:aspect-video",
+            showNotes ? "sm:w-40 lg:w-48" : "sm:w-56")}>
             {!audioOnly && (
               <video ref={localRef} autoPlay playsInline muted
                 className={cn("size-full object-cover", facing === "user" && "-scale-x-100", !camOn && "invisible")} />
@@ -465,6 +514,8 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
             {!micOn && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/60 p-1"><MicOff className="size-3.5" /></span>}
           </div>
         )}
+      </div>
+      {role === "psicologa" && <NotesPanel appointmentId={id} open={showNotes} onClose={() => setNotesOpen(false)} />}
       </div>
 
       {/* Controles */}
@@ -482,10 +533,9 @@ function VideollamadaContent({ id, role }: { id: string; role: CallRole }) {
             <RoundButton label="Cambiar de cámara" onClick={() => void switchCamera()}><SwitchCamera /></RoundButton>
           )}
           {role === "psicologa" && (
-            <a href={`/panel/sesion/${id}`} target="_blank" rel="noopener" aria-label="Notas de la sesión (nueva pestaña)" title="Notas de la sesión (nueva pestaña)"
-              className="flex size-14 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 [&_svg]:size-6">
+            <RoundButton label={notesOpen ? "Ocultar notas de la sesión" : "Notas de la sesión"} active={!notesOpen} onClick={() => setNotesOpen(!notesOpen)}>
               <NotebookPen />
-            </a>
+            </RoundButton>
           )}
           <RoundButton label="Colgar" danger onClick={hangUp}><PhoneOff /></RoundButton>
         </div>
