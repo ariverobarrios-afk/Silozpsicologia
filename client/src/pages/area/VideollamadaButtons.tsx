@@ -20,18 +20,11 @@ function useNavLink(to: string) {
   };
 }
 
-// `newTab`: desde la página de la sesión se abre en otra pestaña, para tener
-// a la vez la llamada y las notas (que se siguen guardando solas).
-export function IniciarVideollamadaButton({ appointmentId, className, newTab = false }: {
-  appointmentId: string; className?: string; newTab?: boolean;
-}) {
-  const to = `/videollamada/${appointmentId}`;
-  const link = useNavLink(to);
+export function IniciarVideollamadaButton({ appointmentId, className }: { appointmentId: string; className?: string }) {
+  const link = useNavLink(`/videollamada/${appointmentId}`);
   return (
     <Button asChild className={className ?? "w-full rounded-full"}>
-      {newTab
-        ? <a href={to} target="_blank" rel="noopener"><Video className="size-4" /> Iniciar videollamada</a>
-        : <a {...link}><Video className="size-4" /> Iniciar videollamada</a>}
+      <a {...link}><Video className="size-4" /> Iniciar videollamada</a>
     </Button>
   );
 }
