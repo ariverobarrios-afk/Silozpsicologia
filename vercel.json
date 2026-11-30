@@ -7,8 +7,14 @@
   ],
   "functions": {
     "api/contenido/*.ts": {
-      "maxDuration": 60,
-      "includeFiles": "server/contenido/{recursos,ejemplos}/**"
+      "maxDuration": 300,
+      "includeFiles": "server/contenido/{recursos/**,ejemplos/**,prompt-sistema.md}"
     }
-  }
+  },
+  "crons": [
+    { "path": "/api/contenido/cron?tarea=generar", "schedule": "0 8 * * 5" },
+    { "path": "/api/contenido/cron?tarea=publicar", "schedule": "0 18 * * *" },
+    { "path": "/api/contenido/cron?tarea=publicar", "schedule": "0 19 * * *" },
+    { "path": "/api/contenido/cron?tarea=publicar", "schedule": "0 20 * * *" }
+  ]
 }
