@@ -6,8 +6,8 @@
 // elementos que dibuja satori. Solo flexbox: satori no entiende rejilla ni
 // flotantes. Cada línea va en su propio elemento sin salto automático, tal
 // como se midió en texto.ts.
-import { ajustar, bloque, partirEnLineas, type Bloque, type Familia } from "./texto";
-import { ErrorPublicacion } from "./publicacion";
+import { ajustar, bloque, partirEnLineas, type Bloque, type Familia } from "./texto.js";
+import { ErrorPublicacion } from "./publicacion.js";
 
 export const COLORES = {
   verde: "#A9B4A6",

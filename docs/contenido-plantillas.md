@@ -49,7 +49,10 @@ const { urls } = await renderizarYSubir(admin, idPublicacion, publicacion); // U
   cabe, se prueba el siguiente tamaño (104 → 92 → 80, 56 → 50 → 44,
   72 → 64 → 56, 76 → 66 → 58, 96 → 84 → 72).
 - La función es de **runtime Node.js** (el resto de `api/` es Edge): sharp no
-  funciona en Edge. `vercel.json` incluye en la función las tipografías, la foto
+  funciona en Edge. En Node, Vercel carga cada archivo como módulo ES sin
+  empaquetar, así que las importaciones de `server/contenido/` llevan `.js` y
+  la comprobación de sesión está en `server/contenido/sesion.ts` (misma lógica
+  que `server/booking.ts`, que no lleva extensiones). `vercel.json` incluye en la función las tipografías, la foto
   y los ejemplos (`includeFiles`) y le da hasta 60 s.
 
 ## Almacenamiento

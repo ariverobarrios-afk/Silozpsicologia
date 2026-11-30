@@ -7,8 +7,8 @@
 //   · fotos/<archivo>              fotografías de origen
 // Solo escribe el servidor (service_role); el bucket no tiene políticas.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { renderizarPublicacion, type ImagenRenderizada, type OpcionesRender } from "./renderizar";
-import type { Publicacion } from "./publicacion";
+import { renderizarPublicacion, type ImagenRenderizada, type OpcionesRender } from "./renderizar.js";
+import type { Publicacion } from "./publicacion.js";
 
 export const BUCKET = "contenido-instagram";
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;

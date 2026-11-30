@@ -13,26 +13,23 @@
 //
 // Runtime Node.js (no Edge, como el resto de api/): sharp, que convierte a
 // JPEG, solo funciona ahí. La autenticación es la misma que en el resto
-// (server/booking.ts → authenticate) y, como en session-highlights, solo pasa
-// un perfil con rol admin y activo. Ver docs/contenido-plantillas.md.
+// (server/contenido/sesion.ts, copia de server/booking.ts → authenticate) y,
+// como en session-highlights, solo pasa un perfil con rol admin y activo. Ver docs/contenido-plantillas.md.
 import { readFileSync } from "node:fs";
-import { authenticate, json } from "../../server/booking";
-import { BUCKET, ErrorAlmacenamiento, subirFoto, subirImagenes, urlPublica } from "../../server/contenido/almacenamiento";
-import { EJEMPLOS, FOTO_EJEMPLO, cargarEjemplo, esEjemplo, fotoEjemploLocal } from "../../server/contenido/ejemplos";
-import { ErrorPublicacion } from "../../server/contenido/publicacion";
-import { descargarFoto, renderizarPublicacion } from "../../server/contenido/renderizar";
+import { autenticarAdmin, json } from "../../server/contenido/sesion.js";
+import { BUCKET, ErrorAlmacenamiento, subirFoto, subirImagenes, urlPublica } from "../../server/contenido/almacenamiento.js";
+import { EJEMPLOS, FOTO_EJEMPLO, cargarEjemplo, esEjemplo, fotoEjemploLocal } from "../../server/contenido/ejemplos.js";
+import { ErrorPublicacion } from "../../server/contenido/publicacion.js";
+import { descargarFoto, renderizarPublicacion } from "../../server/contenido/renderizar.js";
 
 export const config = { runtime: "nodejs" };
 
 const fail = (status: number, code: string, message: string) => json({ success: false, code, message }, status);
 
 async function handler(req: Request): Promise<Response> {
-  const auth = await authenticate(req);
+  const auth = await autenticarAdmin(req);
   if ("response" in auth) return auth.response;
-  const { admin, patientId: userId } = auth;
-
-  const { data: caller } = await admin.from("profiles").select("role, active").eq("id", userId).maybeSingle();
-  if (caller?.role !== "admin" || !caller.active) return fail(403, "not_allowed", "No autorizado.");
+  const { admin } = auth;
 
   let body: { ejemplo?: unknown; publicacion?: unknown; subir?: unknown };
   try {

@@ -9,9 +9,9 @@
 // ("no_cabe") y no se genera ninguna imagen de esa publicación.
 import satori from "satori";
 import sharp from "sharp";
-import { ErrorPublicacion, validarPublicacion, type Publicacion } from "./publicacion";
-import { FOTO, disenoDiapositiva, disenoFoto, disenoReel, type Diseno } from "./plantillas";
-import { fuentesSatori } from "./texto";
+import { ErrorPublicacion, validarPublicacion, type Publicacion } from "./publicacion.js";
+import { FOTO, disenoDiapositiva, disenoFoto, disenoReel, type Diseno } from "./plantillas.js";
+import { fuentesSatori } from "./texto.js";
 
 export const JPEG_CALIDAD = 90;
 export const MAX_BYTES = 8 * 1024 * 1024; // máximo que admite Instagram
