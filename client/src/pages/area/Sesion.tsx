@@ -10,6 +10,7 @@ import { supabase, type Appointment, type Profile, type SessionNotes } from "@/l
 import { AppointmentItem } from "./AppointmentItem";
 import { HighlightsPanel } from "./HighlightsPanel";
 import { TasksPanel } from "./TasksPanel";
+import { IniciarVideollamadaButton } from "./VideollamadaButtons";
 import { AreaLayout, RequireRole } from "./AreaLayout";
 import { formatDayTitle, formatTime } from "./format";
 import { nextSession, previousSession } from "./sessionNotes";
@@ -261,6 +262,10 @@ function SesionContent({ id }: { id: string }) {
         </div>
 
         <ul><AppointmentItem appointment={appointment} /></ul>
+
+        {appointment.status !== "cancelada" && (
+          <IniciarVideollamadaButton appointmentId={appointment.id} className="self-start rounded-full" newTab />
+        )}
 
         <section className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
           <p className="flex items-center gap-2 font-medium text-foreground">

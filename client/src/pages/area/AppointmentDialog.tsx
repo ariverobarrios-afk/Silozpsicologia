@@ -38,6 +38,7 @@ import {
 } from "@/lib/supabase";
 import { BONO, PROCESS_LABEL, SESSION_TYPES, bonoRemaining, bonoSessionNumber, euros, overdueDebts, tariffPrice } from "@/lib/tariffs";
 import { fromInputs, toTimeInput } from "./format";
+import { IniciarVideollamadaButton } from "./VideollamadaButtons";
 import { PaymentDialog, PaymentFields, newPaymentInput, paymentInputError, registerPayment, type PaymentInput } from "./PaymentDialog";
 
 // Las sesiones solo empiezan en punto o a y media.
@@ -344,6 +345,9 @@ export function AppointmentDialog({
               Entrar en sesión
             </a>
           </Button>
+        )}
+        {appointment && appointment.status !== "cancelada" && (
+          <IniciarVideollamadaButton appointmentId={appointment.id} />
         )}
 
         {sessionType === "primera" && (

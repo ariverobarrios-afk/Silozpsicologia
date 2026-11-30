@@ -113,6 +113,9 @@ siempre disponible, también para quien ya entró (le sirve si olvidó la clave)
 
 Los recordatorios automáticos de cita y de pago están en `docs/recordatorios.md`.
 
+La videollamada dentro de la sesión (y su configuración: Cloudflare TURN y
+Realtime) está en `docs/videollamada.md`.
+
 ---
 
 ## 7. Reserva de citas por el paciente

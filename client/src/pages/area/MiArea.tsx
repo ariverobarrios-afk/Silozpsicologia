@@ -19,6 +19,8 @@ import { AppointmentItem } from "./AppointmentItem";
 import { Banner, BookingSection, CancelBookingButton, useBookingContext } from "./BookingSection";
 import { AreaLayout, RequireRole } from "./AreaLayout";
 import { ShowMoreList } from "./ShowMoreList";
+import { EntrarVideollamadaButton, useVideollamadasEnCurso } from "./VideollamadaButtons";
+import { citaAunAbierta } from "../../../../shared/videollamada";
 
 function MisCitas() {
   const { profile } = useAuth();
@@ -91,9 +93,11 @@ function MisCitas() {
   const consentPending = Boolean(consent && consent.status !== "firmado");
   const tasksPending = pendingTasks(tasks ?? []);
 
-  const now = Date.now();
+  // La cita sigue en «próximas» hasta que se cierra la ventana de su
+  // videollamada (30 min después de su fin), para poder entrar desde aquí.
+  const { active: callsActive, now } = useVideollamadasEnCurso(Boolean(appointments));
   const upcoming = (appointments ?? []).filter(
-    (a) => new Date(a.starts_at).getTime() >= now && a.status === "programada"
+    (a) => a.status === "programada" && citaAunAbierta(a, Math.max(now, Date.now()))
   );
   const past = (appointments ?? [])
     .filter((a) => !upcoming.includes(a))
@@ -166,11 +170,16 @@ function MisCitas() {
                   <ShowMoreList className="flex flex-col gap-3">
                     {upcoming.map((a) => (
                       <AppointmentItem key={a.id} appointment={a}
-                        actions={a.origin === "reserva_paciente" && (
-                          <CancelBookingButton appointment={a} settings={settings}
-                            onTooLate={setCancelBanner}
-                            onCancelled={() => { setCancelBanner(null); loadAppointments(); }} />
-                        )} />
+                        actions={<>
+                          {a.modality === "online" && (
+                            <EntrarVideollamadaButton appointment={a} started={callsActive.has(a.id)} now={Math.max(now, Date.now())} />
+                          )}
+                          {a.origin === "reserva_paciente" && new Date(a.starts_at).getTime() > Date.now() && (
+                            <CancelBookingButton appointment={a} settings={settings}
+                              onTooLate={setCancelBanner}
+                              onCancelled={() => { setCancelBanner(null); loadAppointments(); }} />
+                          )}
+                        </>} />
                     ))}
                   </ShowMoreList>
                 )}

@@ -41,3 +41,23 @@ create table if not exists storage.buckets (
   file_size_limit    bigint,
   allowed_mime_types text[]
 );
+
+-- Realtime de Supabase: solo la tabla de mensajes (con RLS) y realtime.topic(),
+-- que lee el canal de la variable realtime.topic, como hace Realtime al
+-- comprobar los permisos de un canal privado (videollamada).
+create schema if not exists realtime;
+create table if not exists realtime.messages (
+  id         uuid primary key default gen_random_uuid(),
+  topic      text not null,
+  extension  text not null,
+  payload    jsonb,
+  event      text,
+  private    boolean default false
+);
+alter table realtime.messages enable row level security;
+create or replace function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '')::text;
+$$;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant select, insert on realtime.messages to authenticated;
+grant execute on function realtime.topic() to anon, authenticated, service_role;
