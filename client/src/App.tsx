@@ -22,7 +22,7 @@ const AREA_PATHS = ["/acceso", "/acceso/nueva-contrasena", "/panel", "/mi-area",
 // (la sesión no se recarga al navegar entre ellas); lo demás es 404.
 function Fallback() {
   const [location] = useLocation();
-  const isArea = AREA_PATHS.includes(location) || location.startsWith("/panel/sesion/");
+  const isArea = AREA_PATHS.includes(location) || location.startsWith("/panel/sesion/") || location.startsWith("/videollamada/");
   if (!isArea) return <NotFound />;
   return (
     <Suspense fallback={<div className="min-h-screen bg-background" />}>
