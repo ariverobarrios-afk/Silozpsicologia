@@ -112,7 +112,7 @@ export async function producir(
   let reintentada = false;
   for (let intento = 0; intento < 2; intento++) {
     const r = await deps.claude(construirMensaje({ ...p, corrige: intento ? fallos.join("; ") : undefined }));
-    if (!r.ok) {
+    if (r.ok === false) {
       // Si el reintento falla por la red, se queda lo del primer intento.
       if (intento && contenido) break;
       return { tipo: "fallo", error: r.error };
