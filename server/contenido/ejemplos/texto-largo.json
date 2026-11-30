@@ -1,0 +1,20 @@
+{
+  "formato": "carrusel",
+  "diapositivas": [
+    {
+      "texto": "¿Cuánto texto cabe en una diapositiva?"
+    },
+    {
+      "texto": "Comprender intelectualmente determinados comportamientos automáticos aprendidos durante muchísimos años difícilmente transforma inmediatamente respuestas emocionales profundamente arraigadas, especialmente cuando situaciones aparentemente insignificantes reactivan recuerdos corporales extraordinariamente intensos, sensaciones desagradables persistentes, pensamientos catastrofistas recurrentes e inseguridades antiquísimas."
+    },
+    {
+      "texto": "Esta diapositiva vuelve al tamaño normal."
+    },
+    {
+      "texto": "Y esta también."
+    },
+    {
+      "texto": "El ajuste reduce la letra por pasos en vez de cortar el texto."
+    }
+  ]
+}

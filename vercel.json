@@ -4,5 +4,11 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
-  ]
+  ],
+  "functions": {
+    "api/contenido/*.ts": {
+      "maxDuration": 60,
+      "includeFiles": "server/contenido/{recursos,ejemplos}/**"
+    }
+  }
 }
