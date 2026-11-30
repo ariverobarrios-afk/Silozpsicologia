@@ -186,6 +186,7 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
   const c: ContenidoJson = p.contenido ?? {};
   const editable = EDITABLES.includes(p.estado);
   const version = encodeURIComponent(p.updated_at);
+  const credito = p.foto_id ? listado.fotos?.find((f) => f.id === p.foto_id) : undefined;
   const errorDePublicacion = p.estado === "error" && p.imagenes.length > 0 && Boolean(p.aprobada_por);
 
   useEffect(() => { setModo("ver"); setRegistro(null); }, [p.id]);
@@ -301,6 +302,12 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
           {editable && p.formato === "foto" && (
             <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)} onClick={() => setModo("foto")}><ImageIcon className="size-4" /> Cambiar foto</Button>
           )}
+          {editable && p.formato === "foto" && listado.pixabay && (
+            <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)}
+              onClick={() => void accion("otra_foto", "Buscando otra foto…", {}, "Foto cambiada por la siguiente de la búsqueda.")}>
+              <RefreshCw className="size-4" /> Otra foto
+            </Button>
+          )}
           {editable && p.formato === "reel" && (
             <>
               <input ref={inputVideo} type="file" accept="video/mp4,video/quicktime,.mp4,.mov" className="hidden"
@@ -359,6 +366,14 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
                   </a>
                 ))}
               </div>
+            )}
+            {credito?.origen === "pixabay" && (
+              <p className="text-sm text-muted-foreground">
+                Imagen de{" "}
+                <a href={credito.autor_url ?? "https://pixabay.com/"} target="_blank" rel="noopener" className="text-primary underline">{credito.autor || "Pixabay"}</a>{" "}
+                en <a href={credito.pagina_url ?? "https://pixabay.com/"} target="_blank" rel="noopener" className="text-primary underline">Pixabay</a>.
+                {" "}Este crédito no se añade al pie de Instagram.
+              </p>
             )}
             {p.formato === "foto" && c.descripcion_foto && <p className="text-sm text-muted-foreground">Foto que sugiere Claude: «{c.descripcion_foto}».</p>}
           </Seccion>

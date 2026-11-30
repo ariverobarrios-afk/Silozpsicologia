@@ -77,6 +77,7 @@ Las plantillas del paso 3 siguen en `/panel/contenido/plantillas`.
 | `CRON_SECRET` | Protege las tareas programadas; sin ella responden 401 y no se ejecutan | Sí (Production) |
 | `CONTENIDO_AVISOS_EMAIL` | Destinatarios de los avisos, separados por comas | No (por defecto, las administradoras activas) |
 | `CONTENIDO_MODELO` | Otro modelo de Claude | No |
+| `PIXABAY_API_KEY` | Foto automática cuando no hay fotos propias | No |
 
 ## Archivos
 
@@ -91,6 +92,34 @@ rechaza al publicar y aparece como error legible.
 El banco de fotos empieza **vacío**: hay que subirlas en Contenido → Fotos
 (apaisadas, 1600 px o más de ancho, sin personas reconocibles). Mientras no
 haya ninguna, las publicaciones de foto llegan con «Falta foto».
+
+## Foto automática de Pixabay
+
+Para el formato «foto»: si hay fotos **propias** activas en el banco, se usan
+(la que lleve más tiempo sin salir). Si no hay ninguna y existe
+`PIXABAY_API_KEY`, se busca en la API de Pixabay con `descripcion_foto` (en
+español, solo fotografías, horizontal, búsqueda segura y al menos 1280 px de
+ancho) y se coge el primer resultado que no se haya usado antes. Si no hay
+resultados se prueba con una consulta más corta y después con cuatro genéricas
+(luz natural interior, taza sobre una mesa, planta junto a una ventana, paisaje
+con niebla). Si aun así no hay foto, queda el aviso «Falta foto». Sin la
+variable, todo se comporta como si esto no existiera.
+
+La foto se descarga a `fotos/pixabay-<id>.jpg` del bucket y se apunta en
+`contenido_fotos` con origen `pixabay`, su identificador, el autor y los
+enlaces a su página; nunca se guarda una dirección de imagen de Pixabay. En el
+detalle de la publicación aparece «Imagen de <autor> en Pixabay» y el botón
+«Otra foto», que pasa al siguiente resultado de la misma búsqueda. El crédito
+no se añade al pie de Instagram.
+
+Condiciones de la API (leídas el 30/11/2026 en pixabay.com/api/docs): hasta 100
+peticiones por minuto; las respuestas se guardan 24 horas (tabla
+`contenido_fotos_busquedas`); prohibido enlazar sus imágenes de forma
+permanente; pide decir de dónde vienen las imágenes al enseñarlas. Con una
+clave normal el tamaño máximo es 1280 px (`largeImageURL`); 1920 px y el
+original solo con «acceso completo» aprobado por Pixabay. Se usa el mayor que
+devuelva la clave. Código: `server/contenido/pixabay.ts`; migración
+`20261201_contenido_pixabay.sql`; pruebas `tests/contenido-pixabay.test.ts`.
 
 ## Ensayo (paso 5)
 

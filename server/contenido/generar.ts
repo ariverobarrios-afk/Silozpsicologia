@@ -15,6 +15,7 @@ import {
   aPublicacion, motivoNoCabe, parsearRespuesta, soloRevisar, titularDe, validarContenido, type Contenido,
 } from "./validar.js";
 import type { OpcionesRender } from "./renderizar.js";
+import { fotoDePixabay, type OpcionesPixabay } from "./pixabay.js";
 
 export type LlamadaClaude = (mensajeUsuario: string) => Promise<{ ok: true; texto: string } | { ok: false; error: string }>;
 
@@ -24,6 +25,7 @@ export interface Deps {
   rng?: () => number;
   ahora?: Date;
   render?: OpcionesRender; // para las pruebas (descarga de la foto)
+  pixabay?: OpcionesPixabay; // clave y red de Pixabay (por defecto, PIXABAY_API_KEY)
 }
 
 export const ULTIMOS_TITULARES = 30;
@@ -64,9 +66,10 @@ async function marcarTemaUsado(admin: SupabaseClient, tema: Tema, hoy: string): 
   tema.veces_usado += 1;
 }
 
-// La foto activa que lleve más tiempo sin usarse (primero las nunca usadas).
+// La foto PROPIA activa que lleve más tiempo sin usarse (primero las nunca
+// usadas). Las descargadas de Pixabay no cuentan como banco propio.
 export async function elegirFoto(admin: SupabaseClient, excluirId?: string | null): Promise<FotoFila | null> {
-  const { data } = await admin.from("contenido_fotos").select("*").eq("activa", true)
+  const { data } = await admin.from("contenido_fotos").select("*").eq("activa", true).neq("origen", "pixabay")
     .order("ultima_vez", { ascending: true, nullsFirst: true }).order("created_at", { ascending: true });
   const fotos = (data as FotoFila[] | null) ?? [];
   return fotos.find((f) => f.id !== excluirId) ?? fotos[0] ?? null;
@@ -81,24 +84,39 @@ export type Producido =
       titular: string;
       imagenes: string[];
       foto_id: string | null;
+      foto_busqueda?: string | null;
       atencion: string | null;
       reintentada: boolean;
     };
 
-// Imágenes de un contenido ya validado. Para «foto» elige la foto del banco
-// (o usa la indicada). Devuelve también el aviso si falta la foto.
+// Imágenes de un contenido ya validado. Para «foto»: la indicada; si no, una
+// propia del banco; si no hay ninguna activa, una de Pixabay buscada con
+// «descripcion_foto» (solo si existe PIXABAY_API_KEY); si tampoco, «falta foto».
 export async function generarImagenes(
-  deps: Pick<Deps, "admin" | "render">, id: string, contenido: Contenido, formato: Formato, fotoFija?: FotoFila | null
-): Promise<{ imagenes: string[]; foto_id: string | null; aviso: string | null }> {
+  deps: Pick<Deps, "admin" | "render" | "pixabay">, id: string, contenido: Contenido, formato: Formato, fotoFija?: FotoFila | null
+): Promise<{ imagenes: string[]; foto_id: string | null; aviso: string | null; foto_busqueda?: string | null }> {
   if (formato !== "foto") {
     const { urls } = await renderizarYSubir(deps.admin, id, aPublicacion(contenido, formato), deps.render);
     return { imagenes: urls, foto_id: null, aviso: null };
   }
-  const foto = fotoFija ?? (await elegirFoto(deps.admin));
+  let foto = fotoFija ?? (await elegirFoto(deps.admin));
+  let foto_busqueda: string | null | undefined;
+  if (!foto) {
+    try {
+      const descripcion = typeof contenido.descripcion_foto === "string" ? contenido.descripcion_foto : "";
+      const encontrada = await fotoDePixabay(deps.admin, descripcion, deps.pixabay);
+      if (encontrada) {
+        foto = encontrada.foto;
+        foto_busqueda = encontrada.consulta;
+      }
+    } catch (e) {
+      console.error("Contenido: fallo al buscar la foto en Pixabay", (e as Error)?.message);
+    }
+  }
   if (!foto) return { imagenes: [], foto_id: null, aviso: "falta foto" };
   const { urls } = await renderizarYSubir(deps.admin, id, aPublicacion(contenido, formato, foto.url), deps.render);
   await deps.admin.from("contenido_fotos").update({ ultima_vez: new Date().toISOString() }).eq("id", foto.id);
-  return { imagenes: urls, foto_id: foto.id, aviso: null };
+  return { imagenes: urls, foto_id: foto.id, aviso: null, ...(foto_busqueda !== undefined ? { foto_busqueda } : {}) };
 }
 
 // Una publicación: llamada a Claude, validación (con un reintento «CORRIGE»)
@@ -148,11 +166,13 @@ export async function producir(
 
   let imagenes: string[] = [];
   let foto_id: string | null = null;
+  let foto_busqueda: string | null | undefined;
   if (!motivoNoCabe(contenido, p.formato) && titularDe(contenido, p.formato)) {
     try {
       const img = await generarImagenes(deps, id, contenido, p.formato);
       imagenes = img.imagenes;
       foto_id = img.foto_id;
+      foto_busqueda = img.foto_busqueda;
       if (img.aviso) avisos.push(img.aviso === "falta foto" ? "Falta foto: no hay ninguna foto activa en el banco." : img.aviso);
     } catch (e) {
       console.error("Contenido: no se pudieron generar las imágenes", (e as Error)?.message);
@@ -163,6 +183,7 @@ export async function producir(
   }
   return {
     tipo: "ok", contenido, titular: titularDe(contenido, p.formato), imagenes, foto_id,
+    ...(foto_busqueda !== undefined ? { foto_busqueda } : {}),
     atencion: avisos.length ? avisos.join(" ") : null, reintentada,
   };
 }
@@ -197,7 +218,8 @@ function camposDe(tema: Tema, formato: Formato, mencionar: boolean, r: Producido
   if (r.tipo === "ok") {
     return {
       ...base, estado: "pendiente", contenido: r.contenido, contenido_original: r.contenido, titular: r.titular,
-      imagenes: r.imagenes, foto_id: r.foto_id, necesita_atencion: Boolean(r.atencion), motivo_atencion: r.atencion, error: null,
+      imagenes: r.imagenes, foto_id: r.foto_id, ...(r.foto_busqueda !== undefined ? { foto_busqueda: r.foto_busqueda } : {}),
+      necesita_atencion: Boolean(r.atencion), motivo_atencion: r.atencion, error: null,
     };
   }
   const error = r.tipo === "revisar"

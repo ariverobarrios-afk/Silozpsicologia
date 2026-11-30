@@ -239,6 +239,9 @@ function Fotos() {
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="min-w-0 text-xs text-muted-foreground">
                   {f.descripcion && <p className="truncate text-foreground">{f.descripcion}</p>}
+                  {f.origen === "pixabay" && (
+                    <p>Imagen de <a href={f.autor_url ?? "https://pixabay.com/"} target="_blank" rel="noopener" className="underline">{f.autor || "Pixabay"}</a> en Pixabay</p>
+                  )}
                   <p className={cn(f.ancho < 1080 && "font-medium text-amber-700")}>{f.ancho} × {f.alto} px{f.ancho < 1080 ? " · pequeña: se verá borrosa" : ""}</p>
                   <p>{f.ultima_vez ? `Usada el ${new Date(f.ultima_vez).toLocaleDateString("es-ES")}` : "Sin usar"}</p>
                 </div>

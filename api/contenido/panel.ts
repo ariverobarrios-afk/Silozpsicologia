@@ -19,6 +19,7 @@ import {
   MAX_REGENERACIONES_DIA, elegirFoto, generarImagenes, generarSemana, regenerar, regeneracionesHoy, type Deps,
 } from "../../server/contenido/generar.js";
 import { comprobarConexion } from "../../server/contenido/instagram.js";
+import { clavePixabay, fotoDePixabay } from "../../server/contenido/pixabay.js";
 import { ErrorPublicacion } from "../../server/contenido/publicacion.js";
 import { publicar } from "../../server/contenido/publicar.js";
 import { instagramDelEntorno } from "../../server/contenido/servicio.js";
@@ -83,8 +84,14 @@ const ACCIONES: Record<string, (ctx: Ctx, b: Cuerpo) => Promise<Response>> = {
       regeneracionesHoy(admin),
     ]);
     if (pubs.error) return fail(500, "No se pudieron leer las publicaciones.");
+    // Origen y autor de las fotos usadas, para el crédito «Imagen de … en Pixabay».
+    const ids = Array.from(new Set(((pubs.data as PublicacionFila[]) ?? []).map((p) => p.foto_id).filter((x): x is string => Boolean(x))));
+    const { data: fotos } = ids.length
+      ? await admin.from("contenido_fotos").select("id, origen, autor, autor_url, pagina_url").in("id", ids)
+      : { data: [] };
     return ok({
       publicaciones: pubs.data, ajustes, hoy: hoyMadrid(),
+      fotos: fotos ?? [], pixabay: Boolean(clavePixabay()),
       entorno: { produccion: esProduccion() },
       regeneraciones: { usadas: regeneraciones, maximo: MAX_REGENERACIONES_DIA },
       limites: { archivoMb: MAX_ARCHIVO_BYTES / 1048576 },
@@ -154,6 +161,7 @@ const ACCIONES: Record<string, (ctx: Ctx, b: Cuerpo) => Promise<Response>> = {
     const faltaFoto = img.aviso === "falta foto";
     const fila = await guardar(admin, p.id, {
       contenido, titular: titularDe(contenido, p.formato), imagenes: img.imagenes, foto_id: img.foto_id ?? p.foto_id,
+      ...(img.foto_busqueda !== undefined ? { foto_busqueda: img.foto_busqueda } : {}),
       // Cualquier corrección sobre una aprobada la devuelve a pendiente.
       estado: p.estado === "aprobada" || p.estado === "error" ? "pendiente" : p.estado,
       aprobada_por: null, aprobada_en: null, instagram_container_id: null, error: null,
@@ -340,12 +348,43 @@ const ACCIONES: Record<string, (ctx: Ctx, b: Cuerpo) => Promise<Response>> = {
       return fail(500, "No se ha podido generar la imagen con esa foto.");
     }
     const fila = await guardar(admin, p.id, {
-      imagenes: img.imagenes, foto_id: foto.id, instagram_container_id: null,
+      imagenes: img.imagenes, foto_id: foto.id, foto_busqueda: null, instagram_container_id: null,
       estado: p.estado === "aprobada" || p.estado === "error" ? "pendiente" : p.estado, aprobada_por: null, aprobada_en: null, error: null,
       necesita_atencion: false, motivo_atencion: null,
     });
     await registrar(admin, p.id, "foto_cambiada", quien, { foto: foto.ruta });
     return ok({ publicacion: fila });
+  },
+
+  // «Otra foto»: el siguiente resultado de la misma búsqueda en Pixabay.
+  async otra_foto(ctx, b) {
+    const { admin, quien } = ctx;
+    const p = await leer(admin, b.id);
+    if (!p || p.formato !== "foto") return fail(404, "Publicación de foto no encontrada.");
+    if (!EDITABLES.includes(p.estado)) return fail(409, "A esta publicación ya no se le puede cambiar la foto.");
+    if (!clavePixabay()) return fail(409, "La búsqueda automática de fotos no está configurada (falta PIXABAY_API_KEY en Vercel).", "sin_pixabay");
+    if (!titularDe(p.contenido, "foto")) return fail(409, "Primero escribe el titular (Editar).");
+    let encontrada: Awaited<ReturnType<typeof fotoDePixabay>>;
+    try {
+      encontrada = await fotoDePixabay(admin, str(p.contenido.descripcion_foto), { consulta: p.foto_busqueda ?? null });
+    } catch (e) {
+      return fail(502, (e as Error).message || "Pixabay no ha respondido.");
+    }
+    if (!encontrada) return fail(404, "No se ha encontrado otra foto en Pixabay. Puedes subir una desde «Cambiar foto».");
+    let img: Awaited<ReturnType<typeof reimaginar>>;
+    try {
+      img = await reimaginar(ctx, p, p.contenido, encontrada.foto);
+    } catch (e) {
+      if (e instanceof ErrorPublicacion) return fail(422, e.message, e.codigo);
+      return fail(500, "No se ha podido generar la imagen con esa foto.");
+    }
+    const fila = await guardar(admin, p.id, {
+      imagenes: img.imagenes, foto_id: encontrada.foto.id, foto_busqueda: encontrada.consulta, instagram_container_id: null,
+      estado: p.estado === "aprobada" || p.estado === "error" ? "pendiente" : p.estado, aprobada_por: null, aprobada_en: null, error: null,
+      necesita_atencion: false, motivo_atencion: null,
+    });
+    await registrar(admin, p.id, "foto_cambiada", quien, { origen: "pixabay", consulta: encontrada.consulta, foto: encontrada.foto.ruta });
+    return ok({ publicacion: fila, foto: encontrada.foto });
   },
 
   // ── Fotos

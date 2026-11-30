@@ -30,6 +30,7 @@ export function crearFake(inicial: Record<string, Fila[]> = {}): FakeDb {
     let contar = false;
     let cabeza = false;
     let unica = false;
+    const creadas: Fila[] = [];
 
     const ejecutar = () => {
       const filas = (tablas[tabla] ??= []);
@@ -39,9 +40,11 @@ export function crearFake(inicial: Record<string, Fila[]> = {}): FakeDb {
             const choca = filas.some((f) => f.fecha_publicacion === n.fecha_publicacion && f.estado !== "descartada" && (n.estado ?? "pendiente") !== "descartada");
             if (choca) return { data: null, error: { code: "23505", message: "duplicate" } };
           }
-          filas.push({ id: `id-${++serie}`, created_at: new Date(Date.now() + serie).toISOString(), estado: tabla === "contenido_publicaciones" ? "pendiente" : undefined, ...n });
+          const fila = { id: `id-${++serie}`, created_at: new Date(Date.now() + serie).toISOString(), estado: tabla === "contenido_publicaciones" ? "pendiente" : undefined, ...n };
+          filas.push(fila);
+          creadas.push(fila);
         }
-        const data = nuevas.map((n) => filas.find((f) => f.id === n.id) ?? n);
+        const data = creadas.map((f) => ({ ...f }));
         return { data: unica ? data[0] ?? null : data, error: null };
       }
       let sel = filas.filter((f) => filtros.every((x) => x(f)));

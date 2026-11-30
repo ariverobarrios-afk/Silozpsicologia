@@ -23,6 +23,7 @@ export interface PublicacionFila {
   titular: string;
   imagenes: string[];
   foto_id: string | null;
+  foto_busqueda?: string | null; // consulta de Pixabay con la que se encontró la foto
   video_url: string | null;
   necesita_atencion: boolean;
   motivo_atencion: string | null;
@@ -54,6 +55,11 @@ export interface FotoFila {
   alto: number;
   activa: boolean;
   ultima_vez: string | null;
+  origen?: "propia" | "pixabay";
+  pixabay_id?: number | null;
+  autor?: string | null;
+  autor_url?: string | null;
+  pagina_url?: string | null;
 }
 
 export const env = (key: string): string | undefined => process.env[key];

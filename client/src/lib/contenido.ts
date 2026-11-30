@@ -47,7 +47,8 @@ export interface Publicacion {
 
 export interface Ajustes { generacion_activa: boolean; publicacion_real: boolean; mencion_consulta_cada: number }
 export interface Tema { id: string; categoria: string; pilar: string; tema: string; activo: boolean; ultima_vez: string | null; veces_usado: number }
-export interface Foto { id: string; ruta: string; url: string; descripcion: string | null; ancho: number; alto: number; activa: boolean; ultima_vez: string | null }
+export interface Foto { id: string; ruta: string; url: string; descripcion: string | null; ancho: number; alto: number; activa: boolean; ultima_vez: string | null; origen?: "propia" | "pixabay"; autor?: string | null; autor_url?: string | null; pagina_url?: string | null }
+export type CreditoFoto = Pick<Foto, "id" | "origen" | "autor" | "autor_url" | "pagina_url">;
 export interface Entrada { creado_en: string; accion: string; quien: string; detalle: unknown }
 
 export interface Listado {
@@ -57,6 +58,8 @@ export interface Listado {
   entorno: { produccion: boolean };
   regeneraciones: { usadas: number; maximo: number };
   limites: { archivoMb: number };
+  fotos?: CreditoFoto[]; // origen y autor de las fotos usadas
+  pixabay?: boolean; // hay clave de Pixabay: se puede pedir «Otra foto»
 }
 
 export const FORMATO: Record<Formato, string> = { carrusel: "Carrusel", foto: "Foto", reel: "Reel" };
