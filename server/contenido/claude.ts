@@ -28,7 +28,7 @@ export function crearLlamadaClaude(): LlamadaClaude {
       system: [{ type: "text", text: leerPromptSistema(), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: mensajeUsuario }],
     }, { timeoutMs: 90_000 });
-    if (!r.ok) {
+    if (r.ok === false) {
       console.error("Contenido: fallo de la API de Anthropic", r.status, r.errorType ?? "");
       if (r.status === 401 || r.status === 403) return { ok: false, error: "La clave de Anthropic no es válida. Revísala en Vercel." };
       if (r.status === 404) return { ok: false, error: "El modelo configurado para el contenido no existe (revisa CONTENIDO_MODELO)." };

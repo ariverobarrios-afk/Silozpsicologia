@@ -173,7 +173,7 @@ const ACCIONES: Record<string, (ctx: Ctx, b: Cuerpo) => Promise<Response>> = {
     const otroTema = b.otroTema === true;
     await registrar(admin, p.id, otroTema ? "tema_cambiado" : "regenerada", quien, { tema_anterior: p.tema });
     const r = await regenerar(ctx.deps, p, { otroTema });
-    if (!r.ok) return fail(502, r.mensaje);
+    if (r.ok === false) return fail(502, r.mensaje);
     const fila = await guardar(admin, p.id, r.fila);
     return ok({ publicacion: fila });
   },
@@ -188,7 +188,7 @@ const ACCIONES: Record<string, (ctx: Ctx, b: Cuerpo) => Promise<Response>> = {
     await registrar(admin, p.id, "reel_a_carrusel", quien);
     const nuevoId = randomUUID();
     const r = await regenerar(ctx.deps, { ...p, id: nuevoId, titular: "" }, { formato: "carrusel" });
-    if (!r.ok) return fail(502, r.mensaje);
+    if (r.ok === false) return fail(502, r.mensaje);
     // El reel se descarta y su día pasa al carrusel nuevo.
     await guardar(admin, p.id, { estado: "descartada" });
     const { data, error } = await admin.from("contenido_publicaciones")
