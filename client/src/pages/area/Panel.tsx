@@ -24,6 +24,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
+import { Link } from "wouter";
 import { supabase, type AgendaEvent, type AgendaSlot, type Appointment, type Bono, type Invoice, type InvoiceSettings, type ProcessType, type Profile, type SessionNotes } from "@/lib/supabase";
 import { PROCESS_LABEL, bonoRemaining, euros, isPendingPayment, paymentAlert } from "@/lib/tariffs";
 import { dayKey, isPsicolinkDay, type AgendaDay } from "@/lib/psicolink";
@@ -54,6 +55,7 @@ const PATIENT_STATUS_LABEL: Record<PatientStatusFilter, string> = {
 };
 
 function PanelTerapeuta() {
+  const { profile } = useAuth();
   const [patients, setPatients] = useState<Profile[] | null>(null);
   const [appointments, setAppointments] = useState<Appointment[] | null>(null);
   const [tab, setTab] = useState("agenda");
@@ -248,10 +250,17 @@ function PanelTerapeuta() {
   return (
     <AreaLayout title="Panel de consulta">
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="mb-6">
+        <TabsList className="mb-6 max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="agenda">Agenda</TabsTrigger>
           <TabsTrigger value="pacientes" onClick={() => profileId && closeProfile()}>Pacientes ({patients.filter((p) => p.active).length})</TabsTrigger>
           <TabsTrigger value="pagos">Gestión financiera</TabsTrigger>
+          {/* Previsualización de las plantillas de Instagram (página aparte). */}
+          {profile?.role === "admin" && (
+            <Link href="/panel/contenido"
+              className="inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-sm font-medium text-foreground transition-[color,box-shadow] hover:bg-background/60 focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              Contenido
+            </Link>
+          )}
         </TabsList>
 
         <TabsContent value="agenda">
