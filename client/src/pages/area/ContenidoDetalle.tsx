@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CATEGORIA, ESTADO, FORMATO, HORA_PUBLICACION, api, comprobarVideo, fechaLarga, subirFoto, subirVideo,
-  type ContenidoJson, type Entrada, type Estado, type Foto, type Listado, type Publicacion,
+  type ContenidoJson, type CreditoFoto, type Entrada, type Estado, type Foto, type Listado, type Publicacion,
 } from "@/lib/contenido";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,21 @@ export const ESTADO_CLASE: Record<Estado, string> = {
   descartada: "border-border bg-muted text-muted-foreground",
   error: "border-destructive/30 bg-destructive/10 text-destructive",
 };
+
+// Descarga las imágenes de una publicación antes de enseñarlas, para que al
+// cambiar la pantalla ya estén en la caché del navegador y se vean al momento.
+// Nunca falla: si una no carga en 20 s, se sigue adelante.
+function precargar(pub: Publicacion): Promise<void> {
+  const version = encodeURIComponent(pub.updated_at);
+  return Promise.all(pub.imagenes.map((url) => new Promise<void>((resolve) => {
+    const img = new Image();
+    const fin = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(fin, 20_000);
+    img.onload = fin;
+    img.onerror = fin;
+    img.src = `${url}?v=${version}`;
+  }))).then(() => undefined);
+}
 
 const EDITABLES: Estado[] = ["pendiente", "aprobada", "no_publicada", "error"];
 const capitalizar = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -64,7 +79,6 @@ function Editor({ p, onGuardado, onCancelar }: { p: Publicacion; onGuardado: (p:
     const r = await api<{ publicacion: Publicacion }>("editar", { id: p.id, cambios });
     setGuardando(false);
     if (!r.ok) return setError(r.mensaje);
-    toast.success("Guardado. Las imágenes se han vuelto a generar.");
     onGuardado(r.publicacion);
   };
 
@@ -125,27 +139,38 @@ function Editor({ p, onGuardado, onCancelar }: { p: Publicacion; onGuardado: (p:
   );
 }
 
-function SelectorFoto({ p, onCambiada, onCerrar }: { p: Publicacion; onCambiada: (p: Publicacion) => void; onCerrar: () => void }) {
+function SelectorFoto({ p, onCambiada, onCerrar }: { p: Publicacion; onCambiada: (p: Publicacion, foto?: Foto) => void; onCerrar: () => void }) {
   const [fotos, setFotos] = useState<Foto[] | null>(null);
   const [ocupada, setOcupada] = useState(false);
+  const [eligiendo, setEligiendo] = useState<string | null>(null); // foto que se está aplicando
+  const enCurso = useRef(false); // una sola operación a la vez
   const input = useRef<HTMLInputElement>(null);
   const cargar = () => api<{ fotos: Foto[] }>("fotos").then((r) => setFotos(r.ok ? r.fotos.filter((f) => f.activa) : []));
   useEffect(() => { void cargar(); }, []);
 
-  const usar = async (fotoId: string) => {
-    setOcupada(true);
+  const aplicarFoto = async (fotoId: string, foto?: Foto) => {
+    setEligiendo(fotoId);
     const r = await api<{ publicacion: Publicacion }>("cambiar_foto", { id: p.id, foto_id: fotoId });
-    setOcupada(false);
+    setEligiendo(null);
     if (!r.ok) return void toast.error(r.mensaje);
-    onCambiada(r.publicacion);
+    onCambiada(r.publicacion, foto ?? fotos?.find((f) => f.id === fotoId));
+  };
+  const usar = async (fotoId: string) => {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    setOcupada(true);
+    try { await aplicarFoto(fotoId); } finally { enCurso.current = false; setOcupada(false); }
   };
   const subir = async (archivo: File | undefined) => {
-    if (!archivo) return;
+    if (!archivo || enCurso.current) return;
+    enCurso.current = true;
     setOcupada(true);
-    const r = await subirFoto(archivo, "");
-    if (!r.ok) { setOcupada(false); return void toast.error(r.mensaje); }
-    if (r.aviso) toast.warning(r.aviso);
-    await usar(r.foto.id);
+    try {
+      const r = await subirFoto(archivo, "");
+      if (!r.ok) return void toast.error(r.mensaje);
+      if (r.aviso) toast.warning(r.aviso);
+      await aplicarFoto(r.foto.id, r.foto);
+    } finally { enCurso.current = false; setOcupada(false); }
   };
 
   return (
@@ -161,24 +186,33 @@ function SelectorFoto({ p, onCambiada, onCerrar }: { p: Publicacion; onCambiada:
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {fotos.map((f) => (
             <button key={f.id} type="button" disabled={ocupada} onClick={() => void usar(f.id)} title={f.descripcion ?? ""}
-              className={cn("overflow-hidden rounded-lg border-2 transition hover:opacity-90", f.id === p.foto_id ? "border-primary" : "border-transparent")}>
+              className={cn("relative overflow-hidden rounded-lg border-2 transition hover:opacity-90", f.id === p.foto_id ? "border-primary" : "border-transparent",
+                ocupada && eligiendo !== f.id && "opacity-50")}>
               <img src={f.url} alt={f.descripcion ?? "Foto del banco"} loading="lazy" className="aspect-[3/2] w-full object-cover" />
+              {eligiendo === f.id && (
+                <span className="absolute inset-0 flex items-center justify-center bg-background/70"><Spinner className="size-6 text-primary" /></span>
+              )}
             </button>
           ))}
         </div>
       )}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void subir(e.target.files?.[0])} />
       <Button variant="outline" className="self-start rounded-full" disabled={ocupada} onClick={() => input.current?.click()}>
-        {ocupada ? <Spinner className="size-4" /> : <Upload className="size-4" />} Subir una foto y usarla
+        {ocupada && !eligiendo ? <><Spinner className="size-4" /> Subiendo la foto…</> : <><Upload className="size-4" /> Subir una foto y usarla</>}
       </Button>
+      {eligiendo && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><Spinner className="size-4" /> Cambiando la foto…</p>}
     </div>
   );
 }
 
 export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
-  p: Publicacion; listado: Listado; onCambio: (p: Publicacion | null) => void; onVolver: () => void;
+  p: Publicacion; listado: Listado; onCambio: (p: Publicacion | null, foto?: CreditoFoto) => void; onVolver: () => void;
 }) {
   const [ocupada, setOcupada] = useState<string | null>(null);
+  const [clave, setClave] = useState<string | null>(null); // qué botón está trabajando
+  const [cargandoImagen, setCargandoImagen] = useState(false); // la imagen nueva aún no se ve
+  const enCurso = useRef(false); // una sola operación a la vez, aunque se pulse dos veces
+  const ultimoCredito = useRef<{ fotoId: string; credito: CreditoFoto } | null>(null);
   const [modo, setModo] = useState<"ver" | "editar" | "foto" | "fecha">("ver");
   const [fecha, setFecha] = useState("");
   const [registro, setRegistro] = useState<Entrada[] | null>(null);
@@ -186,26 +220,55 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
   const c: ContenidoJson = p.contenido ?? {};
   const editable = EDITABLES.includes(p.estado);
   const version = encodeURIComponent(p.updated_at);
-  const credito = p.foto_id ? listado.fotos?.find((f) => f.id === p.foto_id) : undefined;
+  // Crédito de la foto. Si el de la foto nueva aún no ha llegado, se mantiene
+  // el anterior en vez de dejar el hueco vacío.
+  const creditoActual = p.foto_id ? listado.fotos?.find((f) => f.id === p.foto_id) : undefined;
+  if (creditoActual && p.foto_id) ultimoCredito.current = { fotoId: p.foto_id, credito: creditoActual };
+  const credito = creditoActual ?? (p.foto_id && p.formato === "foto" ? ultimoCredito.current?.credito : undefined);
   const errorDePublicacion = p.estado === "error" && p.imagenes.length > 0 && Boolean(p.aprobada_por);
 
   useEffect(() => { setModo("ver"); setRegistro(null); }, [p.id]);
 
-  const accion = async (nombre: string, etiqueta: string, params: Record<string, unknown> = {}, hecho?: string) => {
+  // Enseña la publicación nueva cuando sus imágenes ya están descargadas, y
+  // solo entonces avisa de que ha ido bien. Mientras, se ve la anterior con un
+  // indicador de carga encima.
+  const mostrar = async (nueva: Publicacion, mensaje: string, foto?: CreditoFoto) => {
+    setCargandoImagen(true);
+    await precargar(nueva);
+    onCambio(nueva, foto);
+    setCargandoImagen(false);
+    toast.success(mensaje);
+  };
+
+  // `imagen`: la acción cambia las imágenes (se espera a que se vean).
+  const accion = async (nombre: string, etiqueta: string, params: Record<string, unknown> = {}, hecho?: string, imagen = false) => {
+    if (enCurso.current) return false;
+    enCurso.current = true;
     setOcupada(etiqueta);
-    const r = await api<{ publicacion: Publicacion; resultado?: string }>(nombre, { id: p.id, ...params });
-    setOcupada(null);
-    if (!r.ok) {
-      toast.error(r.mensaje);
-      if (r.datos.publicacion) onCambio(r.datos.publicacion as Publicacion);
-      return false;
+    setClave(nombre + (params.otroTema ? ":tema" : ""));
+    if (imagen) setCargandoImagen(true);
+    try {
+      const r = await api<{ publicacion: Publicacion; resultado?: string; foto?: CreditoFoto }>(nombre, { id: p.id, ...params });
+      if (!r.ok) {
+        // Si falla, se queda lo que había.
+        setCargandoImagen(false);
+        toast.error(r.mensaje);
+        if (r.datos.publicacion) onCambio(r.datos.publicacion as Publicacion);
+        return false;
+      }
+      const mensaje = r.resultado === "simulada" ? "Ensayo completado: ha quedado como «Simulada» (la publicación real está apagada)."
+        : r.resultado === "en_proceso" ? "Instagram sigue procesando el vídeo. Se publicará sola en la próxima comprobación."
+        : hecho ?? "Hecho.";
+      setModo("ver");
+      if (imagen) await mostrar(r.publicacion, mensaje, r.foto);
+      else { onCambio(r.publicacion); toast.success(mensaje); }
+      return true;
+    } finally {
+      enCurso.current = false;
+      setOcupada(null);
+      setClave(null);
+      setCargandoImagen(false);
     }
-    toast.success(r.resultado === "simulada" ? "Ensayo completado: ha quedado como «Simulada» (la publicación real está apagada)."
-      : r.resultado === "en_proceso" ? "Instagram sigue procesando el vídeo. Se publicará sola en la próxima comprobación."
-      : hecho ?? "Hecho.");
-    onCambio(r.publicacion);
-    setModo("ver");
-    return true;
   };
 
   const subirElVideo = async (archivo: File | undefined) => {
@@ -292,11 +355,11 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
           {editable && (
             <>
               <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)} onClick={() => {
-                if (window.confirm("Se pedirá a Claude otra versión del mismo tema y se perderán los textos actuales. ¿Continuar?")) void accion("regenerar", "Generando otra versión…", {}, "Nueva versión generada.");
-              }}><RefreshCw className="size-4" /> Regenerar</Button>
+                if (window.confirm("Se pedirá a Claude otra versión del mismo tema y se perderán los textos actuales. ¿Continuar?")) void accion("regenerar", "Generando otra versión…", {}, "Nueva versión generada.", true);
+              }}>{clave === "regenerar" ? <><Spinner className="size-4" /> Generando otra versión…</> : <><RefreshCw className="size-4" /> Regenerar</>}</Button>
               <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)} onClick={() => {
-                if (window.confirm("Se elegirá otro tema de la misma categoría y se generará de nuevo. ¿Continuar?")) void accion("regenerar", "Generando con otro tema…", { otroTema: true }, "Generada con otro tema.");
-              }}><Shuffle className="size-4" /> Cambiar de tema</Button>
+                if (window.confirm("Se elegirá otro tema de la misma categoría y se generará de nuevo. ¿Continuar?")) void accion("regenerar", "Generando con otro tema…", { otroTema: true }, "Generada con otro tema.", true);
+              }}>{clave === "regenerar:tema" ? <><Spinner className="size-4" /> Generando con otro tema…</> : <><Shuffle className="size-4" /> Cambiar de tema</>}</Button>
             </>
           )}
           {editable && p.formato === "foto" && (
@@ -304,8 +367,8 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
           )}
           {editable && p.formato === "foto" && listado.pixabay && (
             <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)}
-              onClick={() => void accion("otra_foto", "Buscando otra foto…", {}, "Foto cambiada por la siguiente de la búsqueda.")}>
-              <RefreshCw className="size-4" /> Otra foto
+              onClick={() => void accion("otra_foto", "Buscando otra foto…", {}, "Foto cambiada por la siguiente de la búsqueda.", true)}>
+              {clave === "otra_foto" ? <><Spinner className="size-4" /> Buscando otra foto…</> : <><RefreshCw className="size-4" /> Otra foto</>}
             </Button>
           )}
           {editable && p.formato === "reel" && (
@@ -317,8 +380,8 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
               </Button>
               {p.estado !== "no_publicada" && (
                 <Button variant="outline" className="rounded-full" disabled={Boolean(ocupada)} onClick={() => {
-                  if (window.confirm("Se descartará el reel y se preparará un carrusel del mismo tema para ese día. ¿Continuar?")) void accion("no_grabo", "Preparando un carrusel…", {}, "Listo: hay un carrusel en lugar del reel.");
-                }}><VideoOff className="size-4" /> Esta semana no grabo</Button>
+                  if (window.confirm("Se descartará el reel y se preparará un carrusel del mismo tema para ese día. ¿Continuar?")) void accion("no_grabo", "Preparando un carrusel…", {}, "Listo: hay un carrusel en lugar del reel.", true);
+                }}>{clave === "no_grabo" ? <><Spinner className="size-4" /> Preparando un carrusel…</> : <><VideoOff className="size-4" /> Esta semana no grabo</>}</Button>
               )}
             </>
           )}
@@ -338,8 +401,8 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
       )}
       {editable && <p className="-mt-3 text-xs text-muted-foreground">Regeneraciones en las últimas 24 horas: {listado.regeneraciones.usadas} de {listado.regeneraciones.maximo}.</p>}
 
-      {modo === "editar" && <Editor p={p} onGuardado={(n) => { onCambio(n); setModo("ver"); }} onCancelar={() => setModo("ver")} />}
-      {modo === "foto" && <SelectorFoto p={p} onCambiada={(n) => { onCambio(n); setModo("ver"); toast.success("Foto cambiada."); }} onCerrar={() => setModo("ver")} />}
+      {modo === "editar" && <Editor p={p} onGuardado={(n) => { setModo("ver"); void mostrar(n, "Guardado. Las imágenes se han vuelto a generar."); }} onCancelar={() => setModo("ver")} />}
+      {modo === "foto" && <SelectorFoto p={p} onCambiada={(n, foto) => { setModo("ver"); void mostrar(n, "Foto cambiada.", foto); }} onCerrar={() => setModo("ver")} />}
       {modo === "fecha" && (
         <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
           <Label htmlFor="nueva-fecha">Nuevo día (futuro, sin otra publicación y con menos de tres esa semana)</Label>
@@ -356,8 +419,16 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
         <>
           <Seccion titulo={p.formato === "reel" ? "Portada del reel" : p.imagenes.length > 1 ? `Imágenes (${p.imagenes.length}), en el orden en que saldrán` : "Imagen"}>
             {p.imagenes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no hay imágenes.</p>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                {cargandoImagen ? <><Spinner className="size-4" /> Preparando la imagen…</> : "Todavía no hay imágenes."}
+              </p>
             ) : (
+              <div className="relative self-start max-w-full" aria-busy={cargandoImagen}>
+              {cargandoImagen && (
+                <div role="status" className="absolute inset-0 z-10 mb-3 flex items-center justify-center gap-2 rounded-lg bg-background/75 text-sm font-medium text-foreground">
+                  <Spinner className="size-6 text-primary" /> {ocupada ?? "Cargando la imagen nueva…"}
+                </div>
+              )}
               <div className="flex gap-4 overflow-x-auto pb-3">
                 {p.imagenes.map((url, i) => (
                   <a key={url} href={`${url}?v=${version}`} target="_blank" rel="noopener" title="Abrir a tamaño real" className="shrink-0">
@@ -365,6 +436,7 @@ export function ContenidoDetalle({ p, listado, onCambio, onVolver }: {
                       className={cn("rounded-lg border border-border", p.formato === "reel" ? "w-60 sm:w-72" : "w-72 sm:w-[420px]")} />
                   </a>
                 ))}
+              </div>
               </div>
             )}
             {credito?.origen === "pixabay" && (

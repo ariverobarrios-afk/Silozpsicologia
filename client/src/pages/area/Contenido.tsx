@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CATEGORIA, ESTADO, FORMATO, HORA_PUBLICACION, PILARES, api, fechaLarga, lunesDe, subirFoto,
-  type Ajustes, type Foto, type Listado, type Publicacion, type Tema,
+  type Ajustes, type CreditoFoto, type Foto, type Listado, type Publicacion, type Tema,
 } from "@/lib/contenido";
 import { cn } from "@/lib/utils";
 import { AreaLayout, RequireRole } from "./AreaLayout";
@@ -345,7 +345,9 @@ function Seccion() {
     window.history.replaceState(null, "", id ? `#pub/${id}` : window.location.pathname);
     window.scrollTo({ top: 0 });
   };
-  const actualizar = (p: Publicacion | null) => {
+  const actualizar = (p: Publicacion | null, foto?: CreditoFoto) => {
+    // El crédito de la foto nueva entra a la vez que la publicación.
+    if (foto) setListado((l) => (l ? { ...l, fotos: [...(l.fotos ?? []).filter((f) => f.id !== foto.id), foto] } : l));
     if (p) setListado((l) => (l ? { ...l, publicaciones: l.publicaciones.some((x) => x.id === p.id) ? l.publicaciones.map((x) => (x.id === p.id ? p : x)) : [p, ...l.publicaciones] } : l));
     if (p && p.id !== abierta) abrir(p.id);
     void cargar();
