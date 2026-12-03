@@ -102,11 +102,14 @@ export default function ReservarPrimeraSesion() {
       } else {
         setNotice(body.message || "No se pudo reservar. Inténtalo de nuevo.");
         setChosen(null);
+        // El aviso está arriba: que se vea aunque haya bajado a elegir hora.
+        window.scrollTo({ top: 0, behavior: "smooth" });
         if (body.code === "already_booked") load();
         else if (body.code === "slot_unavailable") load();
       }
     } catch {
       setNotice("No hay conexión. Inténtalo de nuevo.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
     }
@@ -184,8 +187,9 @@ export default function ReservarPrimeraSesion() {
               </div>
 
               {notice && (
-                <div role="alert" className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
-                  {notice}
+                <div role="alert" className="mb-6 flex flex-col items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-center text-amber-950">
+                  <p className="font-medium">{notice}</p>
+                  <WhatsappButton phone={whatsapp} label="Escribir por WhatsApp" />
                 </div>
               )}
 
