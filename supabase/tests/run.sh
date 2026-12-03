@@ -36,7 +36,8 @@ for f in ("20261106_reserva_citas_paciente.sql", "20261108_consentimiento_firma.
           "20261109_claves_proceso.sql",
           "20261109_calendario.sql", "20261110_tarifa_especial.sql",
           "20261116_highlights_un_uso.sql", "20261119_tareas_sesion.sql",
-          "20261123_recordatorios.sql", "20261130_videollamada.sql", "20261130_contenido_instagram.sql"):
+          "20261123_recordatorios.sql", "20261130_videollamada.sql", "20261130_contenido_instagram.sql",
+          "20261203_leads_reserva.sql"):
     if open("supabase/migrations/" + f).read().strip() not in schema:
         sys.exit("schema.sql no incluye tal cual la migración " + f)
 PY
@@ -60,6 +61,10 @@ echo "· tareas de la sesión: permisos, respuesta y lo que ve el paciente"
 
 echo "· videollamada: quién entra, ventana horaria y canal privado"
 "${PSQL[@]}" "$DB_URL" -o /dev/null -f supabase/tests/videollamada.test.sql 2>&1 | grep -v NOTICE
+
+echo "· leads: huecos libres (horario, Psicolink, agenda) y reserva de la primera sesión"
+fresh_db
+"${PSQL[@]}" "$DB_URL" -o /dev/null -f supabase/tests/leads.test.sql 2>&1 | grep -v NOTICE
 
 echo "· 10 pacientes reservan el mismo hueco a la vez"
 fresh_db

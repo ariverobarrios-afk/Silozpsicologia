@@ -13,6 +13,7 @@ import Blog from "./pages/Blog";
 import BlogPost from "./pages/BlogPost";
 import Recursos from "./pages/Recursos";
 import Gracias from "./pages/Gracias";
+import ReservarPrimeraSesion from "./pages/ReservarPrimeraSesion";
 
 // Área privada (pacientes y terapeuta), cargada solo cuando se visita.
 const AreaRoutes = lazy(() => import("./pages/area"));
@@ -45,6 +46,7 @@ function Router() {
       <Route path={"/blog/:slug"} component={BlogPost} />
       <Route path={"/recursos"} component={Recursos} />
       <Route path={"/gracias"} component={Gracias} />
+      <Route path={"/reservar/:token"} component={ReservarPrimeraSesion} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route (incluye el área privada) */}
       <Route component={Fallback} />

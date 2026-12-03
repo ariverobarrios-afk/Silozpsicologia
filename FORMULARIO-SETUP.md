@@ -1,5 +1,7 @@
 # Configurar el formulario de contacto
 
+> **Desde diciembre de 2026** el formulario guarda cada lead en Supabase y lleva a reservar la primera sesión. El script de Google Sheets de abajo está **superado**: usa el de [docs/leads-reserva.md](docs/leads-reserva.md).
+
 El formulario envía cada solicitud a una función serverless de Vercel
 (`api/contact.ts`) que hace dos cosas:
 
