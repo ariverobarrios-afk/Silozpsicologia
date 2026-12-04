@@ -26,7 +26,7 @@ está pendiente de pago.
 
 Se calculan solos, sin tener que abrir agenda:
 
-- Días y horas de `lead_booking_settings` (por defecto **lunes a sábado, sesiones que empiezan
+- Días y horas de `lead_booking_settings` (por defecto **lunes a viernes, sesiones que empiezan
   de 11:00 a 20:00 —la última, de 20:00 a 21:00—, cada hora, de 50 min**). Dentro de ese marco
   se ofrece todo lo que esté libre en la agenda de Silvia.
 - **Nunca en días de Psicolink**: los marcados en la agenda y, si no hay nada marcado,
@@ -47,7 +47,7 @@ update public.lead_booking_settings set enabled = false where id = 1;
 
 | Ajuste | Por defecto | Significado |
 |---|---|---|
-| `weekdays` | `{1,2,3,4,5,6}` | Días ISO (1 = lunes … 7 = domingo). |
+| `weekdays` | `{1,2,3,4,5}` | Días ISO (1 = lunes … 7 = domingo). |
 | `day_start` / `day_end` | 11:00 / 21:00 | La sesión tiene que empezar y acabar dentro. |
 | `slot_minutes` / `step_minutes` | 50 / 60 | Duración y cada cuánto empieza un hueco. |
 | `min_advance_hours` | 24 | Antelación mínima. |

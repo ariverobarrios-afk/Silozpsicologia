@@ -44,7 +44,7 @@ create policy "leads: admin lee" on public.leads for select to authenticated usi
 create table if not exists public.lead_booking_settings (
   id                 int primary key default 1 check (id = 1),
   enabled            boolean not null default true,
-  weekdays           int[] not null default '{1,2,3,4,5,6}',  -- ISO: 1 = lunes … 7 = domingo
+  weekdays           int[] not null default '{1,2,3,4,5}',  -- ISO: 1 = lunes … 7 = domingo
   day_start          time not null default '11:00',
   day_end            time not null default '21:00',          -- la sesión tiene que acabar antes
   slot_minutes       int not null default 50 check (slot_minutes between 30 and 120),
@@ -181,3 +181,6 @@ end;
 $fn$;
 revoke all on function public.book_lead(text, timestamptz) from public, anon, authenticated;
 grant execute on function public.book_lead(text, timestamptz) to service_role;
+
+-- 4 dic. 2026: sin sábados (decisión de Alberto). En la BD ya creada:
+update public.lead_booking_settings set weekdays = '{1,2,3,4,5}', updated_at = now() where id = 1;
