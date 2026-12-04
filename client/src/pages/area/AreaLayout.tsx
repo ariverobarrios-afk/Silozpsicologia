@@ -38,7 +38,9 @@ export function isInstalledApp(): boolean {
 }
 
 export function homeFor(role: Role | undefined): string {
-  return role === "admin" ? "/panel" : "/mi-area";
+  if (role === "admin") return "/panel";
+  if (role === "gestor") return "/gestion";
+  return "/mi-area";
 }
 
 export function AreaLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -91,7 +93,9 @@ export function FullPageSpinner() {
 }
 
 // Protege una página: sin sesión → /acceso; rol equivocado → su propia área.
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+// Con role="gestion" deja pasar a quien tenga el permiso de gestión
+// (gestor o psicóloga con profiles.gestion), sea cual sea su rol.
+export function RequireRole({ role, children }: { role: Role | "gestion"; children: ReactNode }) {
   const { session, profile, loading } = useAuth();
   if (!supabaseConfigured) return <NotConfigured />;
   if (loading) return <FullPageSpinner />;
@@ -105,7 +109,8 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
       </AreaLayout>
     );
   }
-  if (profile.role !== role) return <Redirect to={homeFor(profile.role)} />;
+  const allowed = role === "gestion" ? Boolean(profile.gestion) : profile.role === role;
+  if (!allowed) return <Redirect to={homeFor(profile.role)} />;
   if (!profile.active) {
     return (
       <AreaLayout title="Área privada">

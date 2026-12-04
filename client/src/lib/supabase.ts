@@ -25,7 +25,8 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
-export type Role = "admin" | "patient";
+// admin = psicóloga · patient = paciente · gestor = gestión de la consulta (no psicóloga)
+export type Role = "admin" | "patient" | "gestor";
 
 export type ProcessType = "individual" | "pareja";
 
@@ -43,6 +44,7 @@ export interface Profile {
   invited_at: string | null; // null = nunca se le ha enviado la invitación
   external_center: string | null; // centro o empresa del que viene (null = propio)
   psychologist_id: string | null; // psicóloga a la que pertenece el paciente
+  gestion?: boolean; // puede ver el panel de gestión (/gestion); falta si la migración no está aplicada
   created_at: string;
 }
 

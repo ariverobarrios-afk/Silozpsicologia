@@ -9,6 +9,7 @@ import Consentimiento from "./Consentimiento";
 import Sesion from "./Sesion";
 import Videollamada from "./Videollamada";
 import ContenidoPrevisualizacion from "./ContenidoPrevisualizacion";
+import Gestion from "./Gestion";
 import { useAreaManifest, useNoIndex } from "./AreaLayout";
 
 // Se carga bajo demanda desde App.tsx: así Supabase y el área privada no
@@ -25,6 +26,7 @@ export default function AreaRoutes() {
         <Route path="/panel/sesion/:id" component={Sesion} />
         <Route path="/videollamada/:id" component={Videollamada} />
         <Route path="/panel/contenido" component={ContenidoPrevisualizacion} />
+        <Route path="/gestion" component={Gestion} />
         <Route path="/mi-area" component={MiArea} />
         <Route path="/mi-area/consentimiento" component={Consentimiento} />
         <Route component={NotFound} />
