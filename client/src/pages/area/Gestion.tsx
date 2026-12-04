@@ -318,7 +318,7 @@ function GestionPanel() {
           <ul className="space-y-1 text-sm">
             {team.map((p) => (
               <li key={p.id}>
-                {p.full_name || p.email} <span className="text-muted-foreground">· {p.email} · {p.role === "admin" ? "psicóloga" : "gestión"}</span>
+                {p.full_name || p.email} <span className="text-muted-foreground">· {p.email}{p.notification_email ? ` · avisos a ${p.notification_email}` : ""}</span>
               </li>
             ))}
           </ul>

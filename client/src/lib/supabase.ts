@@ -44,6 +44,7 @@ export interface Profile {
   invited_at: string | null; // null = nunca se le ha enviado la invitación
   external_center: string | null; // centro o empresa del que viene (null = propio)
   psychologist_id: string | null; // psicóloga a la que pertenece el paciente
+  notification_email?: string | null; // email real de avisos si el de acceso no es un buzón (gestión)
   gestion?: boolean; // puede ver el panel de gestión (/gestion); falta si la migración no está aplicada
   created_at: string;
 }

@@ -23,6 +23,13 @@ Solo lectura de `profiles`, `appointments`, `bonos`, `invoices` y `leads`.
 consentimientos ni videollamadas: son datos de salud y solo los ve la
 psicóloga del paciente.
 
+## Email de avisos
+
+Las cuentas de gestión entran con un usuario que no es un buzón real
+(alberto@admin.com, silvia@admin.com). Sus correos (de momento, el de
+recuperar la contraseña) van a `profiles.notification_email`
+(`api/recuperar-contrasena.ts`, con Resend).
+
 ## Dar de alta una cuenta de gestión
 
 1. Supabase → Authentication → Users → **Add user → Create new user** con el
@@ -31,7 +38,8 @@ psicóloga del paciente.
 
 ```sql
 update public.profiles
-   set role = 'gestor', gestion = true, psychologist_id = null, full_name = 'Nombre'
+   set role = 'gestor', gestion = true, psychologist_id = null, full_name = 'Nombre',
+       notification_email = 'correo-real@ejemplo.com'
  where lower(email) = lower('correo@ejemplo.com');
 ```
 
@@ -43,4 +51,4 @@ Hoy `is_admin()` deja a cualquier psicóloga ver **todos** los pacientes. Antes
 de dar de alta una segunda psicóloga hay que limitar las políticas de
 psicóloga a sus propios pacientes (`psychologist_id = auth.uid()`).
 
-Migración: `supabase/migrations/20261204_perfiles_gestion.sql`.
+Migraciones: `supabase/migrations/20261204_perfiles_gestion.sql` y `20261204_gestion_email_avisos.sql`.
