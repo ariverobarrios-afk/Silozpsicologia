@@ -14,6 +14,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { capitalize, madridDate, madridDayKey, madridLongDay, madridParts, madridTime, madridWeekday } from "../shared/madrid";
 import { emailSencillo, enviarEmail, type EmailInput } from "./email";
+import { avisosDeLeads, type LeadNoticeSummary } from "./leads";
 
 const HOUR = 3_600_000;
 // Se avisa cuando faltan 24 h o menos. Las citas que se crean con menos de
@@ -176,6 +177,7 @@ export function groupDebts(
 export interface ReminderSummary {
   appointments: { sent: number; failed: number };
   payments: { sent: number; failed: number; pending: number } | null; // null = hoy no toca
+  leads?: LeadNoticeSummary | { error: string };
 }
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
@@ -273,5 +275,7 @@ async function recordatoriosDePago(admin: SupabaseClient, now: Date) {
 export async function runReminders(admin: SupabaseClient, now: Date, baseUrl: string): Promise<ReminderSummary> {
   const appointments = await recordatoriosDeCita(admin, now, baseUrl);
   const payments = paymentReminderDue(now) ? await recordatoriosDePago(admin, now) : null;
-  return { appointments, payments };
+  // Avisos de leads sin reserva (server/leads.ts). Un fallo aquí no tumba los recordatorios.
+  const leads = await avisosDeLeads(admin, now, baseUrl).catch((err) => ({ error: String(err) }));
+  return { appointments, payments, leads };
 }

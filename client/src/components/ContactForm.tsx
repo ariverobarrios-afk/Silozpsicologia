@@ -55,20 +55,21 @@ export default function ContactForm({ sessionType, formLocation = "home", onSucc
   const onSubmit = async (data: ContactFormData) => {
     setIsPending(true);
     try {
-      await sendContact(data);
+      const token = await sendContact({ ...data, formLocation });
 
       // Enviar evento de conversión a GA4 y Google Ads
       AnalyticsEvents.submitContactForm(formLocation);
 
       reset();
       onSuccess?.();
-      setLocation("/gracias");
+      // Al terminar el formulario, a elegir hueco para la primera sesión.
+      setLocation(token ? `/reservar/${token}` : "/gracias");
     } catch (error) {
       toast.error("Error al enviar el mensaje", {
         description:
           error instanceof Error ? error.message : "Inténtalo de nuevo o escríbeme directamente.",
       });
-        } finally {
+    } finally {
       setIsPending(false);
     }
   };

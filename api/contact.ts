@@ -1,18 +1,25 @@
 // Función serverless de Vercel (Edge) que recibe el formulario de contacto.
+// Ver docs/leads-reserva.md.
 //
-// Hace dos cosas con cada lead:
-//   1. Envía un email vía Resend (https://resend.com) al buzón de la consulta.
-//   2. (Opcional) Lo registra en Google Sheets a través de un webhook de
-//      Google Apps Script, para tener un historial ordenado.
+// Con cada envío:
+//   1. Guarda el lead en Supabase (tabla leads), reserve o no.
+//   2. Lo apunta en la hoja de Google («Reservó sesión: No»).
+//   3. Devuelve el token para que el lead elija hueco en /reservar/<token>.
+// El aviso por email a la consulta NO sale aquí: sale al reservar o, si no
+// reserva, a los 15 minutos (server/leads.ts), y así ya dice si ha reservado.
+// Si no se pudiera guardar el lead, se avisa por email al momento como antes.
 //
-// Variables de entorno (se configuran en Vercel → Settings → Environment Variables):
-//   RESEND_API_KEY        (obligatoria)  Clave de API de Resend.
-//   CONTACT_TO_EMAIL      (opcional)     Email donde llegan los avisos.
-//                                        Por defecto: a.riverobarrios@gmail.com
-//   CONTACT_FROM_EMAIL    (opcional)     Remitente. Por defecto el de pruebas de
-//                                        Resend; ideal poner uno de tu dominio.
-//   SHEETS_WEBHOOK_URL    (opcional)     URL del Web App de Apps Script.
-//   SHEETS_WEBHOOK_SECRET (opcional)     Secreto compartido con el Apps Script.
+// Variables de entorno (Vercel → Settings → Environment Variables):
+//   RESEND_API_KEY            (obligatoria)  Clave de API de Resend.
+//   SUPABASE_SERVICE_ROLE_KEY (obligatoria)  Para guardar el lead.
+//   CONTACT_TO_EMAIL          (opcional)     Dónde llegan los avisos de leads.
+//   CONTACT_FROM_EMAIL        (opcional)     Remitente de esos avisos.
+//   SHEETS_WEBHOOK_URL / SHEETS_WEBHOOK_SECRET (opcionales) Hoja de Google.
+import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_PUBLIC_URL } from "../shared/supabasePublic";
+import { appUrl, json } from "../server/booking";
+import { enviarEmail, env } from "../server/email";
+import { emailAvisoLead, hojaNuevoLead, LEAD_COLUMNS, type Lead } from "../server/leads";
 
 export const config = { runtime: "edge" };
 
@@ -25,22 +32,13 @@ interface ContactPayload {
   whatToWork?: string;
   previousTherapy?: string;
   wantsProcess?: string;
+  formLocation?: string;
   // Honeypot anti-spam: campo oculto que un humano nunca rellena.
   website?: string;
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function env(key: string): string | undefined {
-  // En el runtime Edge de Vercel las variables se exponen en process.env.
-  return (globalThis as { process?: { env?: Record<string, string> } }).process
-    ?.env?.[key];
-}
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") {
@@ -55,135 +53,63 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   // Trampa anti-spam: si el campo oculto viene relleno, es un bot.
-  // Respondemos "ok" para no darle pistas, pero no enviamos nada.
+  // Respondemos "ok" para no darle pistas, pero no guardamos nada.
   if (data.website && data.website.trim() !== "") {
     return json({ success: true });
   }
 
-  if (!data.name || !data.email || !data.message) {
-    return json(
-      { success: false, message: "Faltan campos obligatorios" },
-      400
-    );
+  const lead = {
+    name: clip(data.name, 200),
+    email: clip(data.email, 200).toLowerCase(),
+    phone: clip(data.phone, 50) || null,
+    message: clip(data.message, 5000) || null,
+    session_type: clip(data.sessionType, 50) || null,
+    what_to_work: clip(data.whatToWork, 500) || null,
+    previous_therapy: clip(data.previousTherapy, 20) || null,
+    wants_process: clip(data.wantsProcess, 20) || null,
+    form_location: clip(data.formLocation, 30) || null,
+  };
+  if (!lead.name || !lead.email || !lead.message) {
+    return json({ success: false, message: "Faltan campos obligatorios" }, 400);
+  }
+  if (!EMAIL_RE.test(lead.email)) {
+    return json({ success: false, message: "El email no es válido." }, 400);
   }
 
-  const apiKey = env("RESEND_API_KEY");
-  if (!apiKey) {
-    return json(
-      {
-        success: false,
-        message:
-          "El formulario aún no está configurado (falta RESEND_API_KEY).",
-      },
-      500
-    );
-  }
-
-  const toEmail = env("CONTACT_TO_EMAIL") || "a.riverobarrios@gmail.com";
-  const fromEmail =
-    env("CONTACT_FROM_EMAIL") || "Siloz Psicología <onboarding@resend.dev>";
-
-  const na = "No indicado";
-  const filas: Array<[string, string]> = [
-    ["Nombre completo", data.name || na],
-    ["Teléfono", data.phone || na],
-    ["Email", data.email || na],
-    ["Tipo de sesión", data.sessionType || na],
-    ["¿Qué quiere trabajar?", data.whatToWork || na],
-    ["Terapia previa", data.previousTherapy || na],
-    ["¿Busca proceso terapéutico?", data.wantsProcess || na],
-  ];
-
-  const textoPlano =
-    filas.map(([k, v]) => `${k}: ${v}`).join("\n") +
-    `\n\nMensaje:\n${data.message || na}`;
-
-  const htmlFilas = filas
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:4px 12px 4px 0;color:#666;white-space:nowrap"><strong>${k}</strong></td><td style="padding:4px 0">${escapeHtml(
-          v
-        )}</td></tr>`
-    )
-    .join("");
-
-  const html = `
-    <div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:560px">
-      <h2 style="margin:0 0 12px">⭐ Nuevo lead desde la web</h2>
-      <table style="border-collapse:collapse;font-size:14px">${htmlFilas}</table>
-      <h3 style="margin:20px 0 6px">Mensaje</h3>
-      <p style="white-space:pre-wrap;font-size:14px;line-height:1.5">${escapeHtml(
-        data.message || na
-      )}</p>
-    </div>`;
-
-  // 1) Enviar el email vía Resend.
-  try {
-    const resp = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail],
-        reply_to: data.email,
-        subject: `⭐ Nuevo lead web: ${data.name} — ${data.phone || data.email}`,
-        text: textoPlano,
-        html,
-      }),
+  // 1) Guardar el lead.
+  let saved: (Lead & { token: string }) | null = null;
+  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (serviceKey) {
+    const admin = createClient(env("SUPABASE_URL") || SUPABASE_PUBLIC_URL, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
-
-    if (!resp.ok) {
-      const detalle = await resp.text();
-      console.error("Resend error:", resp.status, detalle);
-      return json(
-        { success: false, message: "No se pudo enviar el mensaje." },
-        502
-      );
-    }
-  } catch (err) {
-    console.error("Resend fetch falló:", err);
-    return json(
-      { success: false, message: "No se pudo enviar el mensaje." },
-      502
-    );
+    const { data: row, error } = await admin.from("leads").insert(lead).select(`token, ${LEAD_COLUMNS}`).single();
+    if (error) console.error("No se pudo guardar el lead:", error.message);
+    else saved = row as Lead & { token: string };
+  } else {
+    console.error("Lead sin guardar: falta SUPABASE_SERVICE_ROLE_KEY");
   }
 
-  // 2) Registrar en Google Sheets (opcional). Si falla, no perdemos el lead:
-  //    el email ya se ha enviado, así que solo lo dejamos en los logs.
-  const sheetsUrl = env("SHEETS_WEBHOOK_URL");
-  if (sheetsUrl) {
-    try {
-      await fetch(sheetsUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          secret: env("SHEETS_WEBHOOK_SECRET") || "",
-          timestamp: new Date().toISOString(),
-          name: data.name,
-          phone: data.phone || "",
-          email: data.email,
-          sessionType: data.sessionType || "",
-          whatToWork: data.whatToWork || "",
-          previousTherapy: data.previousTherapy || "",
-          wantsProcess: data.wantsProcess || "",
-          message: data.message,
-        }),
-      });
-    } catch (err) {
-      console.error("Webhook de Google Sheets falló:", err);
-    }
+  if (saved) {
+    // 2) Hoja de Google. 3) Token para elegir hueco.
+    await hojaNuevoLead(saved);
+    return json({ success: true, token: saved.token });
   }
 
+  // Plan B: sin base de datos, avisar ya por email (como antes) y a la hoja.
+  const fallback: Lead = {
+    id: "",
+    created_at: new Date().toISOString(),
+    ...lead,
+    appointment_id: null,
+    booked_at: null,
+    notified_at: null,
+    notified_status: null,
+  };
+  const r = await enviarEmail(emailAvisoLead(fallback, "sin_reserva", appUrl(req)));
+  await hojaNuevoLead(fallback);
+  if (!r.ok) {
+    return json({ success: false, message: "No se pudo enviar el mensaje." }, 502);
+  }
   return json({ success: true });
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
