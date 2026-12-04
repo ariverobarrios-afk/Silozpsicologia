@@ -247,11 +247,12 @@ function GestionPanel() {
 
   return (
     <AreaLayout title="Gestión de la consulta">
-      {profile?.role === "admin" && (
-        <p className="mb-4 text-sm">
+      <p className="mb-4 flex flex-wrap gap-4 text-sm">
+        {profile?.role === "admin" && (
           <Link href="/panel" className="text-primary hover:underline">← Volver a mi panel de consulta</Link>
-        </p>
-      )}
+        )}
+        <Link href="/acceso/nueva-contrasena" className="text-primary hover:underline">Cambiar mi contraseña</Link>
+      </p>
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Psicólogas" value={String(psychologists.length)} />
