@@ -2,29 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase, type Appointment, type Bono, type Invoice, type Profile } from "@/lib/supabase";
 import { SESSION_TYPES, euros, isPendingPayment } from "@/lib/tariffs";
 import { AreaLayout, RequireRole } from "./AreaLayout";
 import { formatDay, formatTime } from "./format";
+import { DataTable, type Column } from "./DataTable";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
 
 // Panel de gestión: visión de toda la consulta (todas las psicólogas, sus
 // pacientes, citas, cobros y leads). Solo lectura y sin datos clínicos: las
 // notas, claves, tareas y consentimientos no se cargan (y la base de datos
 // tampoco se los da a una cuenta de gestión).
-
-const ALL = "todas";
 
 interface Lead {
   id: string;
@@ -45,7 +37,6 @@ interface Data {
   leads: Lead[];
 }
 
-const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function monthStart(d = new Date()): Date {
   return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -55,8 +46,6 @@ function GestionPanel() {
   const { profile } = useAuth();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [psy, setPsy] = useState<string>(ALL);
-  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -179,21 +168,7 @@ function GestionPanel() {
   }
 
   const { psychologists, team, patientRows, psyRows, byId, psyOf } = derived;
-  const matchesPsy = (patientId: string) => psy === ALL || psyOf(patientId) === psy;
-  const q = normalize(query.trim());
-  const filteredPatients = patientRows.filter(
-    (r) =>
-      (psy === ALL || r.patient.psychologist_id === psy) &&
-      (!q || normalize(`${r.patient.full_name} ${r.patient.email} ${r.patient.phone ?? ""}`).includes(q))
-  );
   const now = Date.now();
-  const upcoming = data.appointments
-    .filter((a) => a.status === "programada" && new Date(a.starts_at).getTime() >= now && matchesPsy(a.patient_id))
-    .slice(0, 100);
-  const recent = data.appointments
-    .filter((a) => new Date(a.starts_at).getTime() < now && matchesPsy(a.patient_id))
-    .slice(-50)
-    .reverse();
   const totals = psyRows.reduce(
     (t, r) => ({
       activePatients: t.activePatients + r.activePatients,
@@ -207,43 +182,110 @@ function GestionPanel() {
     const p = id ? byId.get(id) : null;
     return p ? p.full_name || p.email : "—";
   };
+  const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : null);
+  const monthLabel = (iso: string) => format(new Date(iso), "MMMM yyyy", { locale: es });
 
-  const apptTable = (list: Appointment[], empty: string) =>
-    list.length === 0 ? (
-      <p className="text-muted-foreground">{empty}</p>
-    ) : (
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Fecha</TableHead>
-            <TableHead>Paciente</TableHead>
-            <TableHead>Psicóloga</TableHead>
-            <TableHead>Tipo</TableHead>
-            <TableHead>Estado</TableHead>
-            <TableHead className="text-right">Importe</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.map((a) => (
-            <TableRow key={a.id}>
-              <TableCell>{formatDay(a.starts_at)} · {formatTime(a.starts_at)}</TableCell>
-              <TableCell>{name(a.patient_id)}</TableCell>
-              <TableCell>{name(psyOf(a.patient_id))}</TableCell>
-              <TableCell>{SESSION_TYPES[a.session_type]?.label ?? a.session_type} · {a.modality}</TableCell>
-              <TableCell>
-                <Badge variant={a.status === "cancelada" ? "outline" : "secondary"}>{a.status}</Badge>
-              </TableCell>
-              <TableCell className="text-right">
-                {a.session_type === "bono" ? "Bono" : euros(a.price_cents)}
-                {isPendingPayment(a) && new Date(a.starts_at).getTime() < now && (
-                  <span className="ml-1 text-destructive">· sin cobrar</span>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    );
+  type PsyRow = (typeof psyRows)[number];
+  const psyColumns: Column<PsyRow>[] = [
+    {
+      key: "nombre", header: "Psicóloga",
+      filter: { type: "text", value: (r) => `${r.psychologist.full_name} ${r.psychologist.email}` },
+      sortValue: (r) => r.psychologist.full_name || r.psychologist.email,
+      cell: (r) => (
+        <>
+          <div className="font-medium">{r.psychologist.full_name || r.psychologist.email}</div>
+          <div className="text-xs text-muted-foreground">{r.psychologist.email}</div>
+        </>
+      ),
+    },
+    { key: "activos", header: "Pacientes activos", align: "right", filter: { type: "range", value: (r) => r.activePatients },
+      cell: (r) => <>{r.activePatients} <span className="text-muted-foreground">/ {r.totalPatients}</span></> },
+    { key: "mes", header: "Sesiones este mes", align: "right", filter: { type: "range", value: (r) => r.sessionsMonth }, cell: (r) => r.sessionsMonth },
+    { key: "proximas", header: "Próximas citas", align: "right", filter: { type: "range", value: (r) => r.upcoming }, cell: (r) => r.upcoming },
+    { key: "cobrado", header: "Cobrado este mes", align: "right", filter: { type: "range", value: (r) => r.cobradoMes, scale: 100 }, cell: (r) => euros(r.cobradoMes) },
+    { key: "facturado", header: "Facturado este mes", align: "right", filter: { type: "range", value: (r) => r.facturadoMes, scale: 100 }, cell: (r) => euros(r.facturadoMes) },
+    { key: "pendiente", header: "Pendiente", align: "right", filter: { type: "range", value: (r) => r.pendiente, scale: 100 }, cell: (r) => euros(r.pendiente) },
+  ];
+
+  type PatientRow = (typeof patientRows)[number];
+  const patientColumns: Column<PatientRow>[] = [
+    {
+      key: "paciente", header: "Paciente",
+      filter: { type: "text", value: (r) => `${r.patient.full_name} ${r.patient.email} ${r.patient.phone ?? ""} ${r.patient.external_center ?? ""}` },
+      sortValue: (r) => r.patient.full_name || r.patient.email,
+      cell: (r) => (
+        <>
+          <div className="font-medium">{r.patient.full_name || r.patient.email}</div>
+          <div className="text-xs text-muted-foreground">
+            {[r.patient.email, r.patient.phone, r.patient.external_center].filter(Boolean).join(" · ")}
+          </div>
+        </>
+      ),
+    },
+    { key: "psicologa", header: "Psicóloga", filter: { type: "select", value: (r) => name(r.patient.psychologist_id) }, cell: (r) => name(r.patient.psychologist_id) },
+    { key: "centro", header: "Centro", filter: { type: "select", value: (r) => r.patient.external_center || "Propio" }, cell: (r) => r.patient.external_center || "Propio" },
+    {
+      key: "estado", header: "Estado", filter: { type: "select", value: (r) => (r.patient.active ? "Activo" : "Inactivo"), order: ["Activo", "Inactivo"] },
+      cell: (r) => <Badge variant={r.patient.active ? "secondary" : "outline"}>{r.patient.active ? "Activo" : "Inactivo"}</Badge>,
+    },
+    { key: "sesiones", header: "Sesiones", align: "right", filter: { type: "range", value: (r) => r.sessions }, cell: (r) => r.sessions },
+    {
+      key: "ultima", header: "Última",
+      filter: { type: "select", value: (r) => (r.last ? monthLabel(r.last.starts_at) : "Sin sesiones") },
+      sortValue: (r) => time(r.last?.starts_at),
+      cell: (r) => (r.last ? formatDay(r.last.starts_at) : "—"),
+    },
+    {
+      key: "proxima", header: "Próxima",
+      filter: { type: "select", value: (r) => (r.next ? "Con cita" : "Sin cita"), order: ["Con cita", "Sin cita"] },
+      sortValue: (r) => time(r.next?.starts_at),
+      cell: (r) => (r.next ? `${formatDay(r.next.starts_at)} · ${formatTime(r.next.starts_at)}` : "—"),
+    },
+    {
+      key: "debe", header: "Debe", align: "right", filter: { type: "range", value: (r) => r.debt, scale: 100 },
+      cell: (r) => <span className={r.debt ? "text-destructive" : ""}>{r.debt ? euros(r.debt) : "—"}</span>,
+    },
+  ];
+
+  const apptStatus = (a: Appointment) =>
+    a.status === "cancelada" ? "Cancelada"
+      : isPendingPayment(a) && new Date(a.starts_at).getTime() < now ? "Sin cobrar"
+      : a.status === "realizada" ? "Realizada" : "Programada";
+  const apptColumns: Column<Appointment>[] = [
+    {
+      key: "fecha", header: "Fecha",
+      filter: { type: "select", value: (a) => (new Date(a.starts_at).getTime() >= now ? "Próximas" : "Pasadas"), order: ["Próximas", "Pasadas"] },
+      sortValue: (a) => time(a.starts_at),
+      cell: (a) => `${formatDay(a.starts_at)} · ${formatTime(a.starts_at)}`,
+    },
+    { key: "mesCita", header: "Mes", filter: { type: "select", value: (a) => monthLabel(a.starts_at) }, sortValue: (a) => time(a.starts_at), cell: (a) => monthLabel(a.starts_at) },
+    { key: "paciente", header: "Paciente", filter: { type: "text", value: (a) => name(a.patient_id) }, cell: (a) => name(a.patient_id) },
+    { key: "psicologa", header: "Psicóloga", filter: { type: "select", value: (a) => name(psyOf(a.patient_id)) }, cell: (a) => name(psyOf(a.patient_id)) },
+    { key: "tipo", header: "Tipo", filter: { type: "select", value: (a) => SESSION_TYPES[a.session_type]?.label ?? a.session_type }, cell: (a) => SESSION_TYPES[a.session_type]?.label ?? a.session_type },
+    { key: "modalidad", header: "Modalidad", filter: { type: "select", value: (a) => a.modality }, cell: (a) => a.modality },
+    {
+      key: "estado", header: "Estado", filter: { type: "select", value: apptStatus, order: ["Programada", "Realizada", "Sin cobrar", "Cancelada"] },
+      cell: (a) => {
+        const st = apptStatus(a);
+        return <Badge variant={st === "Cancelada" ? "outline" : st === "Sin cobrar" ? "destructive" : "secondary"}>{st}</Badge>;
+      },
+    },
+    {
+      key: "importe", header: "Importe", align: "right", filter: { type: "range", value: (a) => a.price_cents, scale: 100 },
+      cell: (a) => (a.session_type === "bono" ? "Bono" : euros(a.price_cents)),
+    },
+  ];
+
+  const leadColumns: Column<Lead>[] = [
+    { key: "fecha", header: "Fecha", filter: { type: "select", value: (l) => monthLabel(l.created_at) }, sortValue: (l) => time(l.created_at), cell: (l) => formatDay(l.created_at) },
+    { key: "nombre", header: "Nombre", filter: { type: "text", value: (l) => l.name }, cell: (l) => l.name },
+    { key: "contacto", header: "Contacto", filter: { type: "text", value: (l) => `${l.email} ${l.phone}` }, cell: (l) => <span className="text-sm">{[l.email, l.phone].filter(Boolean).join(" · ")}</span> },
+    { key: "tipo", header: "Tipo", filter: { type: "select", value: (l) => l.session_type || "—" }, cell: (l) => l.session_type || "—" },
+    {
+      key: "reserva", header: "Reservó sesión", filter: { type: "select", value: (l) => (l.booked_at ? "Sí" : "No"), order: ["Sí", "No"] },
+      cell: (l) => (l.booked_at ? <Badge variant="secondary">Sí</Badge> : <Badge variant="outline">No · llamar</Badge>),
+    },
+  ];
 
   return (
     <AreaLayout title="Gestión de la consulta">
@@ -261,6 +303,10 @@ function GestionPanel() {
         <Kpi label="Pendiente de cobro" value={euros(totals.pendiente)} />
       </div>
 
+      <p className="mb-4 text-xs text-muted-foreground">
+        Pulsa el nombre de una columna para ordenar y usa la fila de debajo para filtrar.
+      </p>
+
       <Tabs defaultValue="psicologas">
         <TabsList className="mb-6 max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="psicologas">Psicólogas</TabsTrigger>
@@ -269,52 +315,8 @@ function GestionPanel() {
           <TabsTrigger value="leads">Leads</TabsTrigger>
         </TabsList>
 
-        {psychologists.length > 1 && (
-          <div className="mb-4">
-            <Select value={psy} onValueChange={setPsy}>
-              <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todas las psicólogas</SelectItem>
-                {psychologists.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>{p.full_name || p.email}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-
         <TabsContent value="psicologas">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Psicóloga</TableHead>
-                  <TableHead className="text-right">Pacientes activos</TableHead>
-                  <TableHead className="text-right">Sesiones este mes</TableHead>
-                  <TableHead className="text-right">Próximas citas</TableHead>
-                  <TableHead className="text-right">Cobrado este mes</TableHead>
-                  <TableHead className="text-right">Facturado este mes</TableHead>
-                  <TableHead className="text-right">Pendiente</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {psyRows.map((r) => (
-                  <TableRow key={r.psychologist.id}>
-                    <TableCell>
-                      <div className="font-medium">{r.psychologist.full_name || r.psychologist.email}</div>
-                      <div className="text-xs text-muted-foreground">{r.psychologist.email}</div>
-                    </TableCell>
-                    <TableCell className="text-right">{r.activePatients} <span className="text-muted-foreground">/ {r.totalPatients}</span></TableCell>
-                    <TableCell className="text-right">{r.sessionsMonth}</TableCell>
-                    <TableCell className="text-right">{r.upcoming}</TableCell>
-                    <TableCell className="text-right">{euros(r.cobradoMes)}</TableCell>
-                    <TableCell className="text-right">{euros(r.facturadoMes)}</TableCell>
-                    <TableCell className="text-right">{euros(r.pendiente)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable rows={psyRows} columns={psyColumns} rowKey={(r) => r.psychologist.id} defaultSort={{ key: "nombre", dir: "asc" }} />
           <h2 className="mb-2 mt-8 font-serif text-lg font-semibold">Equipo de gestión</h2>
           <ul className="space-y-1 text-sm">
             {team.map((p) => (
@@ -326,80 +328,18 @@ function GestionPanel() {
         </TabsContent>
 
         <TabsContent value="pacientes">
-          <Input className="mb-4 sm:w-72" placeholder="Buscar paciente…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Paciente</TableHead>
-                  <TableHead>Psicóloga</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Sesiones</TableHead>
-                  <TableHead>Última</TableHead>
-                  <TableHead>Próxima</TableHead>
-                  <TableHead className="text-right">Debe</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredPatients.map((r) => (
-                  <TableRow key={r.patient.id}>
-                    <TableCell>
-                      <div className="font-medium">{r.patient.full_name || r.patient.email}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {[r.patient.email, r.patient.phone, r.patient.external_center].filter(Boolean).join(" · ")}
-                      </div>
-                    </TableCell>
-                    <TableCell>{r.psychologist ? r.psychologist.full_name || r.psychologist.email : "—"}</TableCell>
-                    <TableCell>
-                      <Badge variant={r.patient.active ? "secondary" : "outline"}>{r.patient.active ? "Activo" : "Inactivo"}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">{r.sessions}</TableCell>
-                    <TableCell>{r.last ? formatDay(r.last.starts_at) : "—"}</TableCell>
-                    <TableCell>{r.next ? `${formatDay(r.next.starts_at)} · ${formatTime(r.next.starts_at)}` : "—"}</TableCell>
-                    <TableCell className={`text-right ${r.debt ? "text-destructive" : ""}`}>{r.debt ? euros(r.debt) : "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <DataTable rows={patientRows} columns={patientColumns} rowKey={(r) => r.patient.id}
+            defaultSort={{ key: "paciente", dir: "asc" }} empty="Ningún paciente cumple los filtros." />
         </TabsContent>
 
         <TabsContent value="citas">
-          <h2 className="mb-2 font-serif text-lg font-semibold">Próximas</h2>
-          <div className="overflow-x-auto">{apptTable(upcoming, "No hay citas programadas.")}</div>
-          <h2 className="mb-2 mt-8 font-serif text-lg font-semibold">Últimas 50</h2>
-          <div className="overflow-x-auto">{apptTable(recent, "Todavía no hay citas pasadas.")}</div>
+          <DataTable rows={data.appointments} columns={apptColumns} rowKey={(a) => a.id}
+            defaultSort={{ key: "fecha", dir: "desc" }} empty="Ninguna cita cumple los filtros." />
         </TabsContent>
 
         <TabsContent value="leads">
-          {data.leads.length === 0 ? (
-            <p className="text-muted-foreground">No hay leads todavía.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Contacto</TableHead>
-                    <TableHead>Reservó sesión</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.leads.map((l) => (
-                    <TableRow key={l.id}>
-                      <TableCell>{formatDay(l.created_at)}</TableCell>
-                      <TableCell>{l.name}</TableCell>
-                      <TableCell className="text-sm">{[l.email, l.phone].filter(Boolean).join(" · ")}</TableCell>
-                      <TableCell>
-                        {l.booked_at ? <Badge variant="secondary">Sí</Badge> : <Badge variant="outline">No · llamar</Badge>}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          <DataTable rows={data.leads} columns={leadColumns} rowKey={(l) => l.id}
+            defaultSort={{ key: "fecha", dir: "desc" }} empty="No hay leads con esos filtros." />
         </TabsContent>
       </Tabs>
 
