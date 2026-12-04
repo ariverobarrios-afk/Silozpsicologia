@@ -261,6 +261,13 @@ function PanelTerapeuta() {
               Contenido
             </Link>
           )}
+          {/* Panel de gestión (todas las psicólogas y pacientes), si tiene el permiso. */}
+          {profile?.gestion && (
+            <Link href="/gestion"
+              className="inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-sm font-medium text-foreground transition-[color,box-shadow] hover:bg-background/60 focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              Gestión
+            </Link>
+          )}
         </TabsList>
 
         <TabsContent value="agenda">

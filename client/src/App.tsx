@@ -17,7 +17,7 @@ import ReservarPrimeraSesion from "./pages/ReservarPrimeraSesion";
 
 // Área privada (pacientes y terapeuta), cargada solo cuando se visita.
 const AreaRoutes = lazy(() => import("./pages/area"));
-const AREA_PATHS = ["/acceso", "/acceso/nueva-contrasena", "/panel", "/mi-area", "/mi-area/consentimiento", "/panel/contenido"];
+const AREA_PATHS = ["/acceso", "/acceso/nueva-contrasena", "/panel", "/mi-area", "/mi-area/consentimiento", "/panel/contenido", "/gestion"];
 
 // Ruta final: el área privada se monta una sola vez para todas sus páginas
 // (la sesión no se recarga al navegar entre ellas); lo demás es 404.

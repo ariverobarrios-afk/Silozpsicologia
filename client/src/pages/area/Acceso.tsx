@@ -34,9 +34,18 @@ export default function Acceso() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    await supabase!.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/acceso/nueva-contrasena`,
-    });
+    // Va por el servidor: las cuentas de gestión reciben el enlace en su
+    // email de avisos (api/recuperar-contrasena.ts). Si falla, como antes.
+    const sent = await fetch("/api/recuperar-contrasena", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim() }),
+    }).then((r) => r.ok).catch(() => false);
+    if (!sent) {
+      await supabase!.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/acceso/nueva-contrasena`,
+      });
+    }
     setBusy(false);
     // Mismo mensaje exista o no la cuenta, para no revelar quién es paciente.
     setInfo("Si el email corresponde a una cuenta, recibirás un enlace para crear una nueva contraseña.");
