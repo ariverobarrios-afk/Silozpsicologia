@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase, type Appointment, type Bono, type Invoice, type Profile } from "@/lib/supabase";
 import { SESSION_TYPES, euros, isPendingPayment } from "@/lib/tariffs";
 import { AreaLayout, RequireRole } from "./AreaLayout";
-import { formatDay, formatTime } from "./format";
+import { formatTime } from "./format";
 import { DataTable, type Column } from "./DataTable";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -183,6 +183,8 @@ function GestionPanel() {
     return p ? p.full_name || p.email : "—";
   };
   const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : null);
+  // Fechas cortas para que las tablas quepan («4 dic 2026»).
+  const shortDay = (iso: string) => format(new Date(iso), "EEE d MMM yyyy", { locale: es });
   const monthLabel = (iso: string) => format(new Date(iso), "MMMM yyyy", { locale: es });
 
   type PsyRow = (typeof psyRows)[number];
@@ -233,13 +235,13 @@ function GestionPanel() {
       key: "ultima", header: "Última",
       filter: { type: "select", value: (r) => (r.last ? monthLabel(r.last.starts_at) : "Sin sesiones") },
       sortValue: (r) => time(r.last?.starts_at),
-      cell: (r) => (r.last ? formatDay(r.last.starts_at) : "—"),
+      cell: (r) => (r.last ? shortDay(r.last.starts_at) : "—"),
     },
     {
       key: "proxima", header: "Próxima",
       filter: { type: "select", value: (r) => (r.next ? "Con cita" : "Sin cita"), order: ["Con cita", "Sin cita"] },
       sortValue: (r) => time(r.next?.starts_at),
-      cell: (r) => (r.next ? `${formatDay(r.next.starts_at)} · ${formatTime(r.next.starts_at)}` : "—"),
+      cell: (r) => (r.next ? `${shortDay(r.next.starts_at)} · ${formatTime(r.next.starts_at)}` : "—"),
     },
     {
       key: "debe", header: "Debe", align: "right", filter: { type: "range", value: (r) => r.debt, scale: 100 },
@@ -256,7 +258,7 @@ function GestionPanel() {
       key: "fecha", header: "Fecha",
       filter: { type: "select", value: (a) => (new Date(a.starts_at).getTime() >= now ? "Próximas" : "Pasadas"), order: ["Próximas", "Pasadas"] },
       sortValue: (a) => time(a.starts_at),
-      cell: (a) => `${formatDay(a.starts_at)} · ${formatTime(a.starts_at)}`,
+      cell: (a) => `${shortDay(a.starts_at)} · ${formatTime(a.starts_at)}`,
     },
     { key: "mesCita", header: "Mes", filter: { type: "select", value: (a) => monthLabel(a.starts_at) }, sortValue: (a) => time(a.starts_at), cell: (a) => monthLabel(a.starts_at) },
     { key: "paciente", header: "Paciente", filter: { type: "text", value: (a) => name(a.patient_id) }, cell: (a) => name(a.patient_id) },
@@ -277,7 +279,7 @@ function GestionPanel() {
   ];
 
   const leadColumns: Column<Lead>[] = [
-    { key: "fecha", header: "Fecha", filter: { type: "select", value: (l) => monthLabel(l.created_at) }, sortValue: (l) => time(l.created_at), cell: (l) => formatDay(l.created_at) },
+    { key: "fecha", header: "Fecha", filter: { type: "select", value: (l) => monthLabel(l.created_at) }, sortValue: (l) => time(l.created_at), cell: (l) => shortDay(l.created_at) },
     { key: "nombre", header: "Nombre", filter: { type: "text", value: (l) => l.name }, cell: (l) => l.name },
     { key: "contacto", header: "Contacto", filter: { type: "text", value: (l) => `${l.email} ${l.phone}` }, cell: (l) => <span className="text-sm">{[l.email, l.phone].filter(Boolean).join(" · ")}</span> },
     { key: "tipo", header: "Tipo", filter: { type: "select", value: (l) => l.session_type || "—" }, cell: (l) => l.session_type || "—" },
